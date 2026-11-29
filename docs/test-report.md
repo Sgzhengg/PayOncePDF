@@ -1963,3 +1963,31 @@ Grabber 探测机盯的是随时会改版/封禁的第三方视频网站（探�
 
 - 「审计日志 1 行」的旧读数其实是空态占位行（`暂无记录`），events 表此前一直为空——审计行只在真实运维操作后产生，本次 recheck 实测产生了第一条真实记录。
 - 订单/授权操作端点当前无真实数据可操作，但鉴权、校验、审计写库链路已实测；激活服务上线后看板操作即插即用。
+
+## 48. 订单列表 Grabber 化 + 建单/发码（特殊用途卡密生成）（2026-11-30）
+
+用户发来 zhuazhua.video/ops 订单列表与建单/发码两张截图，要求：① 订单列表形式照 Grabber 改；② 特殊情况（测试/赠送/补偿/批发）下的卡密生成照 Grabber 实现。
+
+### 48.1 改动
+
+| Grabber 能力 | PayOncePDF 落地 |
+| --- | --- |
+| orders.formal 列（正式收款计收入，其余不计） | 迁移 `002_order_formal.sql`：`ALTER TABLE orders ADD COLUMN formal INTEGER NOT NULL DEFAULT 1`，已执行到 D1 |
+| 建单/发码（用途六选一 + 已收款勾选 + 批量） | 新端点 `POST /api/ops/order-create`：正式收款=单笔（formal=1、可填邮箱、金额 $39、按勾选 paid/pending）；其他用途=批量 1-200（formal=0、金额 0、无邮箱、直接 paid、用途记 note）。订单号 `P` + 12 位大写十六进制（Grabber 为 G 前缀）。看板加「建单 / 发码」卡：用途下拉（onPurposeChange：正式收款锁定数量 1、其余默认 10 并禁用邮箱）、复制全部、下载 CSV（BOM + 订单号/套餐/用途/状态/创建时间，Grabber 同格式） |
+| 订单表 8 列结构 | 订单号 / 邮箱 / 套餐·用途（note + 非正式标记）/ 金额 / 状态 / 设备（该单授权内联，可单台「解绑」=license-toggle 吊销，已解绑划线显示）/ 创建 / 操作 |
+| 行操作（签发/重置设备/退款/删除/标记已付） | paid → 签发（把订单号整理成交付文本：订单即卡密，客户凭「订单号+机器码」激活）/ 重置设备（吊销该单全部授权，状态不变）/ 退款；其余状态 → 标记已付；formal=0 → 删除（连带删名下授权）。`order-status.ts` 扩展 action=status/reset/delete，formal=1 删除返回 403 |
+| 收入口径 | `revenue_cents` 只累计 formal=1 且 paid 的订单（refund 后自动移出） |
+
+### 48.2 验证（线上端到端实测）
+
+- `npm test` 81/81；esbuild 三个改动端点通过；`node --check ops.js` 通过。
+- 建单：正式收款（已收款+邮箱）→ `P0757BB39254F`；投诉补偿×3 → 3 张 P 订单；非法用途/坏邮箱 → 400。
+- 行操作：正式单退款 ok；删除正式单 → 403 守卫；删除非正式单 ok（连带删授权）；reset → revoked:0（无设备）。
+- data 聚合：orders 带 formal/note/devices；收入 $0.00（唯一正式单已退款，口径正确）；审计事件（create/status/reset/delete）全部落库。
+- 无头浏览器渲染：用途六项、8 列表头、refunded 红徽标 + 标记已付按钮、零控制台异常；截图 `tests/out/ops-orders-v6.png`。
+- 线上门禁全绿。测试数据已清理（非正式单删除；正式测试单按设计不可删，保留为 refunded 状态）。
+
+### 48.3 说明
+
+- 「签发」当前生成交付文本（订单号 + 激活说明）供客服发给客户——PayOncePDF 的卡密即订单号；离线签发 license.json 依赖激活服务私钥，待生产激活端点上线后按 Grabber「离线签发授权」模式补。
+- orders/licenses 现为真实可操作状态：建单→交付订单号→（激活服务上线后）客户激活→设备列可见→换机解绑/重置，全链路无需再迁移。

@@ -271,11 +271,11 @@
   }
   function money(cents, currency) {
     if (cents == null) return '—';
-    return '$' + (cents / 100).toFixed(2);
+    return (currency === 'CNY' ? '¥' : '$') + (cents / 100).toFixed(2);
   }
-  // 订单/授权操作（对齐 Grabber 后台的退款标记与拉黑/解封）
-  function postOps(url, body, okMsg) {
-    fetch(url, {
+  // 订单管理动作（对齐 Grabber setStatus / resetDevices / deleteOrder）
+  function orderAct(body, okMsg) {
+    fetch('/api/ops/order-status', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
@@ -287,68 +287,81 @@
       loadOpsData();
     }).catch(function(){ toast('网络错误'); });
   }
-  function renderOrders(orders, stats, total) {
+  function renderOrders(orders, stats, total, lstats) {
     document.getElementById('ostats').innerHTML =
       statCard('订单总数', stats.total ?? 0) +
       statCard('已支付', stats.paid ?? 0, 'var(--ok)') +
       statCard('已退款', stats.refunded ?? 0, 'var(--bad)') +
       statCard('今日新增', stats.today ?? 0) +
-      statCard('总收入（USD）', money(stats.revenueCents));
-    document.getElementById('orderCount').textContent = total != null ? '共 ' + total + ' 条' : '';
-    var tb = document.querySelector('#orders tbody');
-    tb.innerHTML = (orders || []).map(function(o){
-      var stPill = '<span class="pill ' + esc(o.status) + '">' + esc(o.status) + '</span>';
-      var actions = '';
-      if (o.status === 'paid') {
-        actions = '<button class="mini" data-act="refund" data-id="' + esc(o.id) + '">标记退款</button>';
-      } else if (o.status === 'refunded' || o.status === 'cancelled') {
-        actions = '<button class="mini" data-act="repaid" data-id="' + esc(o.id) + '">恢复已支付</button>';
-      } else {
-        actions = '<span class="msg">—</span>';
-      }
-      return '<tr><td class="mono">' + esc(o.id) + '</td><td>' + esc(o.provider) + '</td><td>' + esc(o.email || '—') + '</td>' +
-        '<td>' + esc(o.plan || '—') + '</td>' +
-        '<td>' + stPill + '</td>' +
-        '<td>' + (o.amount_cents != null ? '$' + (o.amount_cents / 100).toFixed(2) + ' ' + esc(o.currency || 'USD') : '—') + '</td>' +
-        '<td>' + (o.seats ?? '—') + '</td><td>' + fmtDate(o.created_at) + '</td><td>' + fmtDate(o.paid_at) + '</td>' +
-        '<td>' + actions + '</td></tr>';
-    }).join('') || '<tr><td colspan="10" class="msg">暂无——支付服务尚未上线</td></tr>';
-    tb.querySelectorAll('button[data-act]').forEach(function(b){
-      var id = b.getAttribute('data-id');
-      b.onclick = function(){
-        if (b.getAttribute('data-act') === 'refund') {
-          if (!confirm('确认将订单 ' + id + ' 标记为已退款？请先在 Gumroad 后台完成实际退款。')) return;
-          postOps('/api/ops/order-status', { id: id, status: 'refunded' }, '订单 ' + id + ' 已标记退款');
-        } else {
-          if (!confirm('确认将订单 ' + id + ' 恢复为已支付状态？')) return;
-          postOps('/api/ops/order-status', { id: id, status: 'paid' }, '订单 ' + id + ' 已恢复已支付');
-        }
-      };
-    });
-  }
-  function renderLicenses(lics, lstats) {
+      statCard('收入（正式收款）', money(stats.revenueCents, 'USD'));
     document.getElementById('lstats').innerHTML =
       statCard('激活码总数', lstats.total ?? 0) +
       statCard('有效', lstats.active ?? 0, 'var(--ok)') +
       statCard('已吊销', lstats.revoked ?? 0, 'var(--bad)');
-    var tb = document.querySelector('#licenses tbody');
-    tb.innerHTML = (lics || []).map(function(l){
-      var st = l.revoked_at
-        ? '<span class="pill revoked">已吊销</span>'
-        : '<span class="pill paid">有效</span>';
-      var actBtn = l.revoked_at
-        ? '<button class="mini" data-lic="' + esc(l.id) + '" data-revoke="0">恢复</button>'
-        : '<button class="mini" data-lic="' + esc(l.id) + '" data-revoke="1">吊销</button>';
-      return '<tr><td class="mono">' + esc(l.id) + '</td><td class="mono">' + esc(l.order_id) + '</td>' +
-        '<td class="mono">' + esc(l.machine_hint || '—') + '</td><td>' + esc(l.edition || '—') + '</td>' +
-        '<td>' + fmtDate(l.created_at) + '</td><td>' + st + '</td><td>' + actBtn + '</td></tr>';
-    }).join('') || '<tr><td colspan="7" class="msg">暂无——激活服务尚未上线</td></tr>';
-    tb.querySelectorAll('button[data-lic]').forEach(function(b){
-      var id = b.getAttribute('data-lic');
-      var revoke = b.getAttribute('data-revoke') === '1';
+    document.getElementById('orderCount').textContent = total != null ? '共 ' + total + ' 张订单' : '';
+
+    var tb = document.querySelector('#orders tbody');
+    tb.innerHTML = (orders || []).map(function(o){
+      var planCell = esc(o.plan || '—') + '<br><span class="msg">' + esc(o.note || '—') + (o.formal === 0 ? '（非正式）' : '') + '</span>';
+      // 设备列：该订单名下的设备授权（Grabber devCell 同构）
+      var devCell = (o.devices || []).length
+        ? o.devices.map(function(l){
+            var m = '<span class="mono">' + esc(l.machine_hint) + '</span>';
+            if (l.revoked_at) return '<div class="devrow msg" style="text-decoration:line-through">' + m + '（已解绑）</div>';
+            return '<div class="devrow">' + m + ' <button class="mini" data-unbind="' + esc(l.id) + '">解绑</button></div>';
+          }).join('')
+        : '<span class="msg">未激活</span>';
+      // 操作列（Grabber 同构）：paid → 签发/重置设备/退款；否则 → 标记已付；非正式 → 删除
+      var actions = o.status === 'paid'
+        ? '<button class="mini" data-act="issue" data-id="' + esc(o.id) + '">签发</button> ' +
+          '<button class="mini" data-act="reset" data-id="' + esc(o.id) + '">重置设备</button> ' +
+          '<button class="mini" data-act="refund" data-id="' + esc(o.id) + '">退款</button>'
+        : '<button class="mini" data-act="paid" data-id="' + esc(o.id) + '">标记已付</button>';
+      if (o.formal === 0) {
+        actions += ' <button class="mini danger" data-act="delete" data-id="' + esc(o.id) + '">删除</button>';
+      }
+      return '<tr><td class="mono">' + esc(o.id) + '</td><td>' + esc(o.email || '—') + '</td><td>' + planCell + '</td>' +
+        '<td>' + (o.amount_cents != null ? money(o.amount_cents, o.currency || 'USD') : '—') + '</td>' +
+        '<td><span class="pill ' + esc(o.status) + '">' + esc(o.status) + '</span></td>' +
+        '<td>' + devCell + '</td><td>' + fmtDate(o.created_at) + '</td><td>' + actions + '</td></tr>';
+    }).join('') || '<tr><td colspan="8" class="msg">暂无订单——建一张测试单试试上方「建单 / 发码」</td></tr>';
+
+    // 设备解绑（单台）：吊销该授权记录
+    tb.querySelectorAll('button[data-unbind]').forEach(function(b){
       b.onclick = function(){
-        if (revoke && !confirm('确认吊销激活码 ' + id + '？吊销后该码无法再激活（已激活设备在下次校验时失效）。')) return;
-        postOps('/api/ops/license-toggle', { id: id, revoke: revoke }, revoke ? '激活码 ' + id + ' 已吊销' : '激活码 ' + id + ' 已恢复');
+        if (!confirm('确认解绑该设备？解绑后需在该机器重新激活。')) return;
+        fetch('/api/ops/license-toggle', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ id: b.getAttribute('data-unbind'), revoke: true }),
+        }).then(function(r){ return r.json(); }).then(function(d){
+          toast(d.ok ? '设备已解绑' : '失败：' + (d.error || '未知错误'));
+          loadOpsData();
+        }).catch(function(){ toast('网络错误'); });
+      };
+    });
+    // 行操作
+    tb.querySelectorAll('button[data-act]').forEach(function(b){
+      var id = b.getAttribute('data-id');
+      b.onclick = function(){
+        var act = b.getAttribute('data-act');
+        if (act === 'refund') {
+          if (!confirm('确认退款并撤销订单 ' + id + ' 名下的全部授权？请先在 Gumroad 后台完成实际退款。')) return;
+          orderAct({ id: id, action: 'status', status: 'refunded' }, '订单 ' + id + ' 已标记退款');
+        } else if (act === 'paid') {
+          if (!confirm('确认将订单 ' + id + ' 标记为已支付？')) return;
+          orderAct({ id: id, action: 'status', status: 'paid' }, '订单 ' + id + ' 已标记已付');
+        } else if (act === 'reset') {
+          if (!confirm('确认重置订单 ' + id + ' 的全部设备？已激活的授权将被吊销，用户需重新激活（订单状态不变）。')) return;
+          orderAct({ id: id, action: 'reset' }, '已重置订单 ' + id + ' 全部设备授权');
+        } else if (act === 'delete') {
+          if (!confirm('确认删除订单 ' + id + '？\n将连带删除该订单名下的全部授权记录（正式收款订单不允许删除，只能退款）。')) return;
+          orderAct({ id: id, action: 'delete' }, '已删除 ' + id);
+        } else if (act === 'issue') {
+          // 签发/发码：把订单号整理成交付文本（订单即卡密，客户凭「订单号 + 机器码」在应用内激活）
+          showCodes([id], '签发交付');
+          toast('已生成交付文本：把订单号发给客户，凭「订单号 + 机器码」在应用内激活');
+        }
       };
     });
   }
@@ -358,7 +371,10 @@
     ops_snooze: '标记处理',
     ops_resolve: '关闭事件',
     ops_release: '登记新版本',
+    ops_order_create: '建单/发码',
     ops_order_status: '订单状态调整',
+    ops_order_reset: '重置设备',
+    ops_order_delete: '删除订单',
     ops_license_toggle: '激活码吊销/恢复',
     incident_open: '事件开启',
     incident_close: '事件关闭',
@@ -418,8 +434,7 @@
         }
         renderReleases(d.releases);
         renderProbes(d.probeRuns);
-        renderOrders(d.orders, d.ordersStats || {}, d.ordersTotal);
-        renderLicenses(d.licenses, d.licenseStats || {});
+        renderOrders(d.orders, d.ordersStats || {}, d.ordersTotal, d.licenseStats || {});
         renderEvents(d);
       })
       .catch(function(){ /* 静默：监控区不受影响 */ });
@@ -442,12 +457,94 @@
     evPage.offset = evPage.offset + evPage.limit;
     loadOpsData();
   });
-  document.getElementById('orderFilterBtn').addEventListener('click', loadOpsData);
+
+  // ---------- 建单 / 发码（Grabber createOrders / showCodes / copyCodes / downloadCsv 同构） ----------
+  var batchIds = [];
+  var lastPurpose = null;
+  function showCodes(ids, purpose) {
+    batchIds = ids;
+    lastPurpose = purpose;
+    var ta = document.getElementById('bOut');
+    ta.classList.remove('hide');
+    ta.value = ids.join('\n');
+    document.getElementById('bActs').classList.remove('hide');
+  }
+  function onPurposeChange() {
+    var formal = document.getElementById('oPurpose').value === '正式收款';
+    document.getElementById('bCount').value = formal ? 1 : 10;
+    document.getElementById('bCount').disabled = formal;
+    document.getElementById('mEmail').disabled = !formal;
+    if (!formal) document.getElementById('mEmail').value = '';
+    document.getElementById('mPaid').disabled = !formal;
+    document.getElementById('mPaid').checked = formal ? document.getElementById('mPaid').checked : true;
+  }
+  document.getElementById('oPurpose').addEventListener('change', onPurposeChange);
+  onPurposeChange();
+  document.getElementById('createBtn').addEventListener('click', function(){
+    var purpose = document.getElementById('oPurpose').value;
+    var email = document.getElementById('mEmail').value.trim();
+    var paid = document.getElementById('mPaid').checked;
+    var msg = document.getElementById('mMsg');
+    if (purpose === '正式收款') {
+      if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { msg.textContent = '邮箱格式不正确'; return; }
+      msg.textContent = '建单中…';
+      fetch('/api/ops/order-create', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ purpose: purpose, email: email, plan: 'personal', paid: paid }),
+      }).then(function(r){
+        return r.json().catch(function(){ return {}; }).then(function(d){ return { ok: r.ok, d: d }; });
+      }).then(function(res){
+        if (!res.ok || !res.d.ok) { msg.textContent = '失败：' + ((res.d && res.d.error) || 'HTTP 错误'); return; }
+        showCodes(res.d.ids, purpose);
+        msg.textContent = '已建单：' + res.d.ids.join(', ');
+        loadOpsData();
+      }).catch(function(){ msg.textContent = '网络错误'; });
+    } else {
+      var count = parseInt(document.getElementById('bCount').value || '1', 10);
+      if (count < 1 || count > 200) { msg.textContent = '数量需在 1-200 之间'; return; }
+      msg.textContent = '生成中…';
+      fetch('/api/ops/order-create', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ purpose: purpose, plan: 'personal', count: count }),
+      }).then(function(r){
+        return r.json().catch(function(){ return {}; }).then(function(d){ return { ok: r.ok, d: d }; });
+      }).then(function(res){
+        if (!res.ok || !res.d.ok) { msg.textContent = '失败：' + ((res.d && res.d.error) || 'HTTP 错误'); return; }
+        showCodes(res.d.ids, purpose);
+        msg.textContent = '已生成 ' + res.d.ids.length + ' 张订单号（' + purpose + '）';
+        loadOpsData();
+      }).catch(function(){ msg.textContent = '网络错误'; });
+    }
+  });
+  document.getElementById('copyCodesBtn').addEventListener('click', function(){
+    var txt = document.getElementById('bOut').value;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function(){ toast('已复制 ' + batchIds.length + ' 个订单号'); });
+    } else {
+      var ta = document.getElementById('bOut'); ta.select(); document.execCommand('copy'); toast('已复制');
+    }
+  });
+  document.getElementById('downloadCsvBtn').addEventListener('click', function(){
+    var plan = document.getElementById('mPlan').value;
+    var note = lastPurpose || '订单';
+    var when = new Date().toLocaleString('zh-CN', { hour12: false });
+    var rows = [['订单号', '套餐', '用途', '状态', '创建时间'].join(',')]
+      .concat(batchIds.map(function(id){ return [id, plan, note, '已支付(未交付)', when].join(','); }));
+    var blob = new Blob(['\ufeff' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'codes-' + note + '-' + Date.now() + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+  });
+
+  document.getElementById('orderStatus').addEventListener('change', loadOpsData);
   var oqt = null;
   document.getElementById('orderQ').addEventListener('input', function(){
     clearTimeout(oqt); oqt = setTimeout(loadOpsData, 300);
   });
-  document.getElementById('orderStatus').addEventListener('change', loadOpsData);
   loadOpsData();
   setInterval(loadOpsData, 60000);
 

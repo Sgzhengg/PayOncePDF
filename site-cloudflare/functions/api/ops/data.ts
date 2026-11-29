@@ -14,7 +14,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, request }) => {
   const orderWhere: string[] = [];
   const orderBinds: unknown[] = [];
   if (orderQ) {
-    orderWhere.push("(id LIKE ?1 OR email LIKE ?1 OR provider_ref LIKE ?1)");
+    orderWhere.push("(id LIKE ?1 OR email LIKE ?1 OR provider_ref LIKE ?1 OR note LIKE ?1)");
     orderBinds.push(`%${orderQ}%`);
   }
   if (orderStatus) {
@@ -22,9 +22,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, request }) => {
     orderBinds.push(orderStatus);
   }
   const orderFilter = orderWhere.length ? " WHERE " + orderWhere.join(" AND ") : "";
-  const { results: orders } = await env.OPS_DB
+  const { results: orderRows } = await env.OPS_DB
     .prepare(
-      "SELECT id, provider, provider_ref, email, plan, status, amount_cents, currency, seats, created_at, paid_at, note FROM orders" +
+      "SELECT id, provider, provider_ref, email, plan, status, amount_cents, currency, seats, created_at, paid_at, note, formal FROM orders" +
         orderFilter +
         " ORDER BY created_at DESC LIMIT 50"
     )
@@ -35,12 +35,19 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, request }) => {
     .bind(...orderBinds)
     .first<{ n: number }>();
 
-  // ── 授权（当前量级小，直接取 50 条）──
-  const { results: licenses } = await env.OPS_DB
+  // ── 授权：按订单分组内联（Grabber 订单表「设备」列同构）──
+  const { results: licRows } = await env.OPS_DB
     .prepare(
-      "SELECT id, order_id, substr(machine,1,8) || '…' AS machine_hint, edition, created_at, revoked_at FROM licenses ORDER BY created_at DESC LIMIT 50"
+      "SELECT id, order_id, substr(machine,1,8) || '…' AS machine_hint, edition, created_at, revoked_at FROM licenses ORDER BY created_at DESC LIMIT 500"
     )
     .all();
+  const devicesByOrder = new Map<string, Array<{ id: string; machine_hint: string; revoked_at: number | null }>>();
+  for (const l of licRows ?? []) {
+    const arr = devicesByOrder.get(l.order_id) ?? [];
+    arr.push({ id: l.id, machine_hint: l.machine_hint, revoked_at: l.revoked_at });
+    devicesByOrder.set(l.order_id, arr);
+  }
+  const orders = (orderRows ?? []).map((o) => ({ ...o, devices: devicesByOrder.get(o.id) ?? [] }));
 
   // ── 审计日志：服务端筛选 + 分页 ──
   const evKind = (url.searchParams.get("evKind") ?? "").trim();
@@ -91,7 +98,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, request }) => {
         "SUM(CASE WHEN status='paid' THEN 1 ELSE 0 END) AS paid, " +
         "SUM(CASE WHEN status='refunded' THEN 1 ELSE 0 END) AS refunded, " +
         "SUM(CASE WHEN created_at >= ?1 THEN 1 ELSE 0 END) AS today, " +
-        "SUM(CASE WHEN status='paid' AND currency='USD' THEN amount_cents ELSE 0 END) AS revenue_cents " +
+        "SUM(CASE WHEN status='paid' AND formal=1 AND currency='USD' THEN amount_cents ELSE 0 END) AS revenue_cents " +
         "FROM orders"
     )
     .bind(dayStart.getTime())
@@ -106,7 +113,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, request }) => {
 
   return json({
     ...snap,
-    orders: orders ?? [],
+    orders,
     ordersTotal: ordersTotalRow?.n ?? 0,
     ordersStats: {
       total: orderStats?.total ?? 0,
@@ -115,7 +122,6 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, request }) => {
       today: orderStats?.today ?? 0,
       revenueCents: orderStats?.revenue_cents ?? 0,
     },
-    licenses: licenses ?? [],
     licenseStats: {
       total: licenseStats?.total ?? 0,
       active: licenseStats?.active ?? 0,

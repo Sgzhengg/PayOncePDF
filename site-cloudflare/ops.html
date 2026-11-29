@@ -80,6 +80,14 @@ th{color:var(--dim);font-weight:600}
 .verbadge{display:inline-block;margin-left:10px;padding:2px 10px;border-radius:99px;border:1px solid var(--line);color:var(--dim);font-size:12.5px;vertical-align:middle}
 .pager{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
 .subhead{color:var(--dim);font-size:13px;font-weight:600;margin:14px 0 0;letter-spacing:.03em}
+.hide{display:none}
+#orders{min-width:980px}
+#orders td{vertical-align:top}
+.devrow{margin:2px 0}
+.devrow .del{color:var(--bad)}
+button.danger{border-color:rgba(248,113,113,.4);color:var(--bad)}
+.card.inset{background:#0e1219;margin-top:12px}
+card b, .card>b{font-size:14.5px}
 </style>
 </head>
 <body>
@@ -93,7 +101,7 @@ th{color:var(--dim);font-weight:600}
     <a href="#ops-status" class="on">运行状态<span class="cnt" id="navInc" style="display:none">0</span></a>
     <a href="#ops-releases">发布台账</a>
     <a href="#ops-probes">自检记录</a>
-    <a href="#ops-orders">订单与授权</a>
+    <a href="#ops-orders">订单与发码</a>
     <a href="#ops-events">审计日志</a>
     <span class="sp"></span>
     <a href="/" target="_blank" rel="noopener" class="ext">官网首页 ↗</a>
@@ -157,12 +165,38 @@ th{color:var(--dim);font-weight:600}
   </details>
 
   <details open id="ops-orders">
-    <summary>订单与授权</summary>
+    <summary>订单与发码</summary>
     <div class="card" style="margin-top:8px">
-      <div class="subhead">订单</div>
-      <div class="stats" id="ostats" style="margin-bottom:0"></div>
-      <div class="acts" style="margin-top:10px">
-        <input id="orderQ" placeholder="搜订单号 / 邮箱 / 渠道单号" style="min-width:220px">
+      <div class="stats" id="ostats" style="margin-bottom:8px"></div>
+      <div class="stats" id="lstats" style="margin-top:0"></div>
+
+      <div class="card inset">
+        <b>建单 / 发码</b>
+        <div class="msg" style="margin-top:4px">用途选「正式收款」= 单张真实订单（计入收入，可填邮箱、可待支付）；其他用途 = 生成已支付订单号交付给对方，凭「订单号 + 机器码」在应用内激活，不计入收入统计。</div>
+        <div class="acts" style="margin-top:10px">
+          <select id="oPurpose">
+            <option>正式收款</option>
+            <option>测试</option>
+            <option>友情赠送</option>
+            <option>投诉补偿</option>
+            <option>渠道批发</option>
+            <option>其他</option>
+          </select>
+          <input id="mEmail" placeholder="客户邮箱（正式收款时填写）" style="min-width:190px">
+          <select id="mPlan"><option value="personal">个人版 $39</option></select>
+          <input id="bCount" type="number" min="1" max="200" value="10" style="width:90px" title="数量（正式收款固定 1，其他用途 1-200）">
+          <label class="msg"><input type="checkbox" id="mPaid" style="min-height:0;width:auto"> 已收款</label>
+          <button class="primary" id="createBtn">生成</button>
+          <span class="msg" id="mMsg"></span>
+        </div>
+        <textarea id="bOut" class="hide" readonly style="margin-top:10px"></textarea>
+        <div id="bActs" class="acts hide" style="margin-top:8px">
+          <button class="mini" id="copyCodesBtn">复制全部</button>
+          <button class="mini" id="downloadCsvBtn">下载 CSV</button>
+        </div>
+      </div>
+
+      <div class="acts" style="margin-top:14px">
         <select id="orderStatus">
           <option value="">全部状态</option>
           <option value="paid">已支付</option>
@@ -170,18 +204,13 @@ th{color:var(--dim);font-weight:600}
           <option value="refunded">已退款</option>
           <option value="cancelled">已取消</option>
         </select>
-        <button class="mini" id="orderFilterBtn">筛选</button>
+        <input id="orderQ" placeholder="搜索订单/邮箱/备注" style="min-width:220px">
         <span class="msg" id="orderCount"></span>
       </div>
       <div class="tblwrap"><table id="orders"><thead><tr>
-        <th>订单号</th><th>渠道</th><th>邮箱</th><th>套餐</th><th>状态</th><th>金额</th><th>席位</th><th>创建</th><th>支付</th><th>操作</th>
+        <th>订单号</th><th>邮箱</th><th>套餐 / 用途</th><th>金额</th><th>状态</th><th>设备</th><th>创建</th><th>操作</th>
       </tr></thead><tbody></tbody></table></div>
-      <div class="subhead">激活码</div>
-      <div class="stats" id="lstats" style="margin-bottom:0"></div>
-      <div class="tblwrap"><table id="licenses"><thead><tr>
-        <th>授权 ID</th><th>订单</th><th>设备指纹（前 8 位）</th><th>版本</th><th>签发</th><th>状态</th><th>操作</th>
-      </tr></thead><tbody></tbody></table></div>
-      <div class="msg" style="margin-top:8px">支付与激活服务尚未上线（docs/activation-service-plan.md）；表为空属预期，服务接入后数据直接落库，无需再迁移。「标记退款」用于 Gumroad 后台退款后的手工同步；「吊销」后的激活码在激活服务校验时会被拒绝。</div>
+      <div class="msg" style="margin-top:8px">正式收款订单不可删除，只能退款；测试 / 赠送 / 补偿 / 批发订单（非正式）可删除，删除会连带清除名下设备授权记录。「重置设备」吊销该单全部授权，客户需重新激活；「解绑」只吊销单台设备。</div>
     </div>
   </details>
 
