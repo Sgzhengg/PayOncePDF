@@ -26,6 +26,8 @@ import type {
   TextToPdfRequest,
   ToImagesRequest,
   ToolId,
+  UpdateCheckResult,
+  UpdateProgress,
   UpdateSettings,
 } from "./lib/types";
 import type { CommandPayload } from "./lib/backend";
@@ -34,13 +36,19 @@ import {
   IS_TAURI,
   activateLicense,
   cancelJob,
+  checkUpdate,
+  clearKnownUpdate,
   getAppInfo,
+  getKnownUpdate,
   getLicenseState,
   getUpdateSettings,
+  installUpdate,
   invokeCommand,
   openOutputFolder,
+  rememberAvailableUpdate,
   setLogging,
   setUpdateEnabled,
+  silentCheckUpdate,
   subscribeProgress,
 } from "./lib/backend";
 import { describeErrorDetail, normalizeError } from "./lib/errors";
@@ -425,6 +433,12 @@ export default function App() {
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [logging, setLoggingState] = useState(false);
   const [updateSettings, setUpdateSettingsState] = useState<UpdateSettings>(() => getUpdateSettings());
+  // 在线热更：已确认的可用更新（侧栏红点 + 设置内版本提示框共用同一个状态源）。
+  const [updateNotice, setUpdateNotice] = useState<UpdateCheckResult | null>(null);
+  const [updateFeedback, setUpdateFeedback] = useState<string | null>(null);
+  const [installing, setInstalling] = useState(false);
+  const [installNote, setInstallNote] = useState<string | null>(null);
+  const [installProgress, setInstallProgress] = useState<UpdateProgress | null>(null);
   // 浅 / 暗双主题：跟随系统，可手动覆盖；偏好只存在本机 localStorage，不上传。
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     const saved = localStorage.getItem("payoncepdf-theme");
@@ -828,8 +842,67 @@ export default function App() {
 
   const handleUpdateEnabled = (value: boolean) => {
     setUpdateSettingsState(setUpdateEnabled(value));
+    if (!value) {
+      // 关掉更新检查的同时撤掉红点与提示框，并清掉本机记录的已知新版本。
+      setUpdateNotice(null);
+      setUpdateFeedback(null);
+      clearKnownUpdate();
+    }
     setStatusText(value ? "已开启更新检查" : "已关闭更新检查；不会再发起更新请求");
   };
+
+  // 手动「检查更新」：不受 24h 节流限制；结果同步到红点与提示框。
+  const handleCheckUpdate = async (): Promise<UpdateCheckResult> => {
+    const result = await checkUpdate();
+    if (result.available) {
+      rememberAvailableUpdate(result.version ?? "", result.notes);
+      setUpdateNotice(result);
+      setUpdateFeedback(null);
+    } else {
+      setUpdateFeedback(result.error ?? "当前已是最新版本");
+    }
+    return result;
+  };
+
+  // 「立即更新」：下载安装全程由 Tauri Updater 完成（含签名校验），这里只透出进度与结果。
+  const handleInstallUpdate = async (): Promise<void> => {
+    setInstalling(true);
+    setInstallNote(null);
+    setInstallProgress(null);
+    try {
+      const outcome = await installUpdate((p) =>
+        setInstallProgress({ received: p.received, total: p.total, done: p.done }),
+      );
+      setInstallNote(outcome.note);
+      if (outcome.ok) {
+        setUpdateNotice(null);
+        setUpdateFeedback(null);
+      }
+    } finally {
+      setInstalling(false);
+      setInstallProgress(null);
+    }
+  };
+
+  // 在线热更启动链：先读本机记录的已知新版本（离线也能亮红点），
+  // 再按 24h 节流做一次静默联网检查（只在桌面版且用户允许时发起）。
+  useEffect(() => {
+    if (!appInfo) return;
+    const known = getKnownUpdate();
+    if (known && known.version !== appInfo.version) {
+      setUpdateNotice({
+        available: true,
+        version: known.version,
+        notes: known.notes,
+        checkedAt: 0,
+      });
+    }
+    void silentCheckUpdate()
+      .then((result) => {
+        if (result) setUpdateNotice(result);
+      })
+      .catch(() => {});
+  }, [appInfo]);
 
   useEffect(() => {
     let alive = true;
@@ -999,6 +1072,7 @@ export default function App() {
           active={activeTool}
           onSelect={setActiveTool}
           onOpen={setDialog}
+          updateAvailable={Boolean(updateNotice)}
           onCollapse={() => togglePanel("left")}
         />
 
@@ -1126,6 +1200,13 @@ export default function App() {
           onLoggingChange={handleLogging}
           updateSettings={updateSettings}
           onUpdateEnabledChange={handleUpdateEnabled}
+          updateNotice={updateNotice}
+          updateFeedback={updateFeedback}
+          installNote={installNote}
+          installing={installing}
+          installProgress={installProgress}
+          onCheckUpdate={handleCheckUpdate}
+          onInstallUpdate={handleInstallUpdate}
           license={license}
           onActivate={handleActivate}
           onClose={() => setDialog(null)}

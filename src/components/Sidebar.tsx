@@ -9,11 +9,13 @@ interface SidebarProps {
   active: ToolId;
   onSelect: (tool: ToolId) => void;
   onOpen: (view: DialogView) => void;
+  /** 有已确认的新版本：在「设置」按钮右上角亮小红点（在线热更提醒）。 */
+  updateAvailable?: boolean;
   /** 收起左侧工具栏，把空间让给文档画布（顶栏「工具」开关可再展开）。 */
   onCollapse?: () => void;
 }
 
-export function Sidebar({ active, onSelect, onOpen, onCollapse }: SidebarProps) {
+export function Sidebar({ active, onSelect, onOpen, updateAvailable, onCollapse }: SidebarProps) {
   return (
     <nav className="sidebar" aria-label="功能导航">
       <div className="brand">
@@ -54,10 +56,17 @@ export function Sidebar({ active, onSelect, onOpen, onCollapse }: SidebarProps) 
           type="button"
           className="footer-btn footer-btn-settings"
           aria-haspopup="dialog"
-          title="关于、运行自检、授权与网络活动都在这里"
+          title={updateAvailable ? "设置（有新版本可更新）" : "关于、运行自检、授权与网络活动都在这里"}
           onClick={() => onOpen("settings")}
         >
           设置
+          {updateAvailable ? (
+            <span
+              className="update-dot"
+              role="status"
+              aria-label="有新版本可更新"
+            />
+          ) : null}
         </button>
       </div>
     </nav>

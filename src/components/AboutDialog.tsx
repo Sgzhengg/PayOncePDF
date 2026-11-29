@@ -1,6 +1,5 @@
 import { useState } from "react";
-import type { AppInfo, UpdateCheckResult, UpdateSettings } from "../lib/types";
-import { checkUpdate, installUpdate } from "../lib/backend";
+import type { AppInfo, UpdateCheckResult, UpdateProgress, UpdateSettings } from "../lib/types";
 import { CheckboxField } from "./Field";
 
 interface AboutSectionProps {
@@ -9,12 +8,29 @@ interface AboutSectionProps {
   onLoggingChange: (value: boolean) => void;
   updateSettings: UpdateSettings;
   onUpdateEnabledChange: (value: boolean) => void;
+  /** 当前已确认的可用更新（启动静默检查或手动检查的合并结果）；非空时显示版本提示框。 */
+  updateNotice: UpdateCheckResult | null;
+  /** 最近一次「检查更新」的反馈文案（已是最新 / 出错 / 预览模式不可用）。 */
+  updateFeedback: string | null;
+  installNote: string | null;
+  installing: boolean;
+  installProgress: UpdateProgress | null;
+  onCheckUpdate: () => Promise<UpdateCheckResult>;
+  onInstallUpdate: () => Promise<void>;
+}
+
+function mb(bytes: number | null): string {
+  if (bytes == null || !Number.isFinite(bytes)) return "?";
+  return (bytes / 1048576).toFixed(1);
 }
 
 /**
  * 「设置 → 关于」页签内容。原来是与本文件同名的独立对话框，
  * 2026-11-29 应用户要求把侧栏底部的信息入口收敛进「设置」，这里只保留内容，
  * 外壳（标题 / 关闭按钮）由 SettingsDialog 统一提供。
+ *
+ * 2026-11-29 在线热更：更新检查 / 安装状态由 App 统一持有（红点、静默检查共用）；
+ * 有可用更新时在「检查更新」旁显示版本提示框，点「立即更新」进入自动下载安装。
  */
 export function AboutSection({
   info,
@@ -22,25 +38,20 @@ export function AboutSection({
   onLoggingChange,
   updateSettings,
   onUpdateEnabledChange,
+  updateNotice,
+  updateFeedback,
+  installNote,
+  installing,
+  installProgress,
+  onCheckUpdate,
+  onInstallUpdate,
 }: AboutSectionProps) {
   const [checking, setChecking] = useState(false);
-  const [result, setResult] = useState<UpdateCheckResult | null>(null);
-  const [installNote, setInstallNote] = useState<string | null>(null);
 
   const handleCheck = async () => {
     setChecking(true);
-    setInstallNote(null);
     try {
-      setResult(await checkUpdate());
-    } finally {
-      setChecking(false);
-    }
-  };
-
-  const handleInstall = async () => {
-    setChecking(true);
-    try {
-      setInstallNote(await installUpdate());
+      await onCheckUpdate();
     } finally {
       setChecking(false);
     }
@@ -104,26 +115,43 @@ export function AboutSection({
           <button type="button" className="btn" onClick={handleCheck} disabled={checking}>
             {checking ? "处理中…" : "检查更新"}
           </button>
-          {result?.available ? (
-            <button type="button" className="btn btn-primary" onClick={handleInstall} disabled={checking}>
-              下载并安装 {result.version}
-            </button>
+          {updateNotice?.available ? (
+            <div className="update-banner" role="status">
+              <span className="update-banner-text">
+                <b>发现新版本 v{updateNotice.version}</b>
+                {updateNotice.notes ? (
+                  <span className="update-banner-notes">{updateNotice.notes}</span>
+                ) : null}
+                {installing && installProgress ? (
+                  <span className="update-progress">
+                    {installProgress.done
+                      ? "下载完成，正在安装…"
+                      : installProgress.total
+                        ? `正在下载 ${mb(installProgress.received)} / ${mb(installProgress.total)} MB`
+                        : `已下载 ${mb(installProgress.received)} MB`}
+                  </span>
+                ) : null}
+              </span>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void onInstallUpdate()}
+                disabled={installing}
+              >
+                {installing ? "正在更新…" : "立即更新"}
+              </button>
+            </div>
           ) : null}
         </div>
-        {result ? (
-          <p className="inline-note" role="status">
-            {result.error
-              ? result.error
-              : result.available
-                ? `发现新版本 ${result.version}${result.notes ? `：${result.notes}` : ""}`
-                : "当前已是最新版本"}
-          </p>
+        {updateFeedback ? (
+          <p className="inline-note" role="status">{updateFeedback}</p>
         ) : null}
         {installNote ? (
           <p className="inline-note" role="status">{installNote}</p>
         ) : null}
         <p className="inline-note">
-          更新包需通过 Tauri Updater 的签名校验；失败时保留旧版本，可回滚。除手动点击外不会联网。
+          更新包需通过 Tauri Updater 的签名校验；失败时保留旧版本，可回滚。除手动点击和最多每 24
+          小时一次的启动静默检查外不会联网。
         </p>
       </div>
 

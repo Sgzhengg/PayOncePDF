@@ -360,6 +360,12 @@ export async function setLogging(enabled: boolean): Promise<void> {
 // ---------------------------------------------------------------------------
 const UPDATE_ENABLED_KEY = "payoncepdf.updateEnabled";
 const UPDATE_LAST_CHECK_KEY = "payoncepdf.updateLastCheckedAt";
+// 最近一次「确认有新版本」的版本号/说明：持久化到本机，
+// 重启后不联网也能立刻在「设置」上亮红点（离线可见）。
+const UPDATE_KNOWN_VERSION_KEY = "payoncepdf.updateKnownVersion";
+const UPDATE_KNOWN_NOTES_KEY = "payoncepdf.updateKnownNotes";
+// 启动静默检查节流：24 小时最多自动联网查一次；手动「检查更新」不受节流限制。
+const SILENT_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 export function getUpdateSettings(): UpdateSettings {
   let enabled = true;
@@ -389,6 +395,63 @@ function rememberCheck(): void {
   } catch {
     // 忽略存储不可用
   }
+}
+
+/** 读取本机记录的「已知新版本」；无记录返回 null。 */
+export function getKnownUpdate(): { version: string; notes?: string } | null {
+  try {
+    const version = localStorage.getItem(UPDATE_KNOWN_VERSION_KEY);
+    if (!version) return null;
+    const notes = localStorage.getItem(UPDATE_KNOWN_NOTES_KEY) ?? undefined;
+    return { version, notes: notes || undefined };
+  } catch {
+    return null;
+  }
+}
+
+/** 记录 / 清除「已知新版本」。version 传空即清除（已升级或确认无更新）。 */
+export function rememberAvailableUpdate(version: string, notes?: string): void {
+  try {
+    localStorage.setItem(UPDATE_KNOWN_VERSION_KEY, version);
+    localStorage.setItem(UPDATE_KNOWN_NOTES_KEY, notes ?? "");
+  } catch {
+    // 忽略存储不可用
+  }
+}
+
+export function clearKnownUpdate(): void {
+  try {
+    localStorage.removeItem(UPDATE_KNOWN_VERSION_KEY);
+    localStorage.removeItem(UPDATE_KNOWN_NOTES_KEY);
+  } catch {
+    // 忽略存储不可用
+  }
+}
+
+/**
+ * 启动静默检查（在线热更的第一环）：
+ * - 只在桌面版且用户开启「允许检查更新」时才会联网；
+ * - 24h 节流，避免每次启动都打更新服务器；
+ * - 有新版本时把版本号写进本机记录，供重启后离线亮红点；
+ * - 返回 null 表示本轮跳过或无更新，调用方不应据此清除已有红点。
+ */
+export async function silentCheckUpdate(): Promise<UpdateCheckResult | null> {
+  if (!IS_TAURI || !getUpdateSettings().enabled) return null;
+  const settings = getUpdateSettings();
+  if (
+    settings.lastCheckedAt &&
+    Date.now() - settings.lastCheckedAt < SILENT_CHECK_INTERVAL_MS
+  ) {
+    return null;
+  }
+  const result = await checkUpdate();
+  if (result.available) {
+    rememberAvailableUpdate(result.version ?? "", result.notes);
+  } else if (!result.error) {
+    // 只有「检查成功且确实无更新」才清除红点依据；网络失败时保留旧提醒。
+    clearKnownUpdate();
+  }
+  return result.available ? result : null;
 }
 
 function updateError(e: unknown): string {
@@ -425,17 +488,44 @@ export async function checkUpdate(): Promise<UpdateCheckResult> {
 }
 
 /** 用户确认后才下载安装；签名校验由 Tauri Updater 负责，失败不会替换当前版本。 */
-export async function installUpdate(): Promise<string> {
-  if (!IS_TAURI) return "预览模式不支持安装更新";
-  if (!getUpdateSettings().enabled) return "更新检查已关闭";
+export interface UpdateInstallOutcome {
+  ok: boolean;
+  note: string;
+}
+
+export type UpdateProgress = { received: number; total: number | null; done: boolean };
+
+export async function installUpdate(
+  onProgress?: (p: UpdateProgress) => void,
+): Promise<UpdateInstallOutcome> {
+  if (!IS_TAURI) return { ok: false, note: "预览模式不支持安装更新" };
+  if (!getUpdateSettings().enabled) return { ok: false, note: "更新检查已关闭" };
   try {
     const { check } = await import("@tauri-apps/plugin-updater");
     const update = await check();
-    if (!update) return "当前已是最新版本";
-    await update.downloadAndInstall();
-    return `已下载并安装 ${update.version}，重启 PayOnce PDF 后生效；旧版本文件保留，可回滚。`;
+    if (!update) return { ok: true, note: "当前已是最新版本" };
+    let received = 0;
+    let total: number | null = null;
+    await update.downloadAndInstall((event) => {
+      // DownloadEvent：Started(contentLength?) / Progress(chunkLength) / Finished
+      if (event.event === "Started") {
+        received = 0;
+        total = typeof event.data?.contentLength === "number" ? event.data.contentLength : null;
+        onProgress?.({ received, total, done: false });
+      } else if (event.event === "Progress") {
+        received += event.data?.chunkLength ?? 0;
+        onProgress?.({ received, total, done: false });
+      } else if (event.event === "Finished") {
+        onProgress?.({ received, total, done: true });
+      }
+    });
+    clearKnownUpdate();
+    return {
+      ok: true,
+      note: `已下载并安装 ${update.version}，重启 PayOnce PDF 后生效；旧版本文件保留，可回滚。`,
+    };
   } catch (e) {
-    return `更新失败，当前版本未受影响：${updateError(e)}`;
+    return { ok: false, note: `更新失败，当前版本未受影响：${updateError(e)}` };
   }
 }
 

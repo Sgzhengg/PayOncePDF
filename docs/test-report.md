@@ -1844,3 +1844,42 @@ npx tauri build --bundles nsis && npm run bundle:rename
 ### 43.3 文档同步
 
 `CONTRACT.md`、`docs/user-manual.md`、`docs/error-codes.md`、`docs/support-template.md`、`docs/real-device-test-plan.md` 中的「信息 → 运行自检」「关于 / 网络活动」等旧路径描述已改为「设置 → …」。
+
+## 44. 在线热更：红点提醒 + 设置内版本提示框 + 一键自动更新（2026-11-29）
+
+用户要求：有新更新到来时，「设置」按钮右上角出现小红点；打开后在「检查更新」旁出现带新版本号的更新提示框；点击后进入自动更新。
+
+### 44.1 链路设计（不破坏隐私口径）
+
+1. **启动静默检查**（`silentCheckUpdate`）：仅桌面版 + 用户开启「允许检查更新」时联网；**24h 节流**（`lastCheckedAt`），不是每次启动都打更新服务器。
+2. **已知版本持久化**：确认有新版本后把版本号/说明写进本机 localStorage（`payoncepdf.updateKnownVersion/Notes`）；重启后**不联网也能立刻亮红点**；网络检查失败时保留旧提醒，不误清。
+3. **红点**：侧栏「设置」按钮右上角 `--danger` 色圆点，带呼吸动画；`role="status"` + aria-label「有新版本可更新」。
+4. **版本提示框**：设置 → 关于，「检查更新」按钮右侧橙色 banner（`--warm-soft`）：「发现新版本 vX.Y.Z」+ 更新说明（两行截断）+「立即更新」按钮；下载中实时显示 `正在下载 x.x / y.y MB`。
+5. **一键自动更新**：`installUpdate(onProgress)` 订阅 Tauri Updater 的 `Started/Progress/Finished` 事件透出进度；下载安装、签名校验、失败回滚全部由 Updater 完成；成功后清红点与本机记录，提示重启生效。
+
+手动「检查更新」不受节流限制，结果同样汇入红点与提示框；关闭「允许检查更新」时红点与提示框立即撤销并清除本机记录。
+
+### 44.2 改动文件
+
+| 文件 | 改动 |
+| --- | --- |
+| `src/lib/backend.ts` | 新增 `silentCheckUpdate` / `getKnownUpdate` / `rememberAvailableUpdate` / `clearKnownUpdate`；`installUpdate` 增加进度回调，返回值改为 `{ok, note}` |
+| `src/App.tsx` | 统一持有 `updateNotice / updateFeedback / installing / installNote / installProgress`；启动时先读已知版本再节流静默检查；`handleCheckUpdate / handleInstallUpdate` |
+| `src/components/Sidebar.tsx` | 「设置」按钮支持 `updateAvailable`，渲染 `.update-dot` |
+| `src/components/AboutDialog.tsx` | 更新区改为受控状态；新增 `.update-banner` 提示框（版本号 + 说明 + 立即更新 + 下载进度） |
+| `src/components/SettingsDialog.tsx` | 透传热更相关 props |
+| `src/styles.css` | `.update-dot`（呼吸动画）、`.update-banner` 及子元素样式，深浅主题均用变量 |
+| `tests/ui-interaction-smoke.mjs` | 新增两条断言（红点、提示框），放最后并 reload，避免打断原链路 |
+
+### 44.3 验证
+
+- `npm run build`：通过。
+- `npm test`：81/81。
+- `tests/ui-interaction-smoke.mjs`：**29 PASS / 0 FAIL**，新增「有新版本时『设置』按钮亮红点」「设置内出现版本提示框（含新版本号与『立即更新』）」两条；预览模式用 localStorage 种已知版本驱动同一 UI 链路。
+- 浅色主题截图目检：`tests/out/update-dot.png`、`update-banner.png` —— 红点、橙色提示框、立即更新按钮渲染正常。
+
+### 44.4 边界（如实说明）
+
+- 红点/提示框的触发需要更新服务器（tauri.conf.json `endpoints`）上真有新版本；当前 R2 还没有发布 1.0.2 更新清单前，真实环境不会亮红点，属预期。
+- 自动更新下载完成后需**重启应用**生效（Tauri Updater 标准行为）；重启前红点已清、提示「重启后生效」。
+- macOS 自动更新签名/公证未配置，热更目前只对 Windows 包生效。

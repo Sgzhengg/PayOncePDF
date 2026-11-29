@@ -1,5 +1,11 @@
 import { useState } from "react";
-import type { AppInfo, LicenseState, UpdateSettings } from "../lib/types";
+import type {
+  AppInfo,
+  LicenseState,
+  UpdateCheckResult,
+  UpdateProgress,
+  UpdateSettings,
+} from "../lib/types";
 import { AboutSection } from "./AboutDialog";
 import { SelfCheckSection } from "./SelfCheckDialog";
 import { LicenseSection } from "./LicensePanel";
@@ -22,6 +28,14 @@ interface SettingsDialogProps {
   onLoggingChange: (value: boolean) => void;
   updateSettings: UpdateSettings;
   onUpdateEnabledChange: (value: boolean) => void;
+  /** 在线热更：可用更新 / 检查反馈 / 安装状态（App 统一持有，与侧栏红点同源）。 */
+  updateNotice: UpdateCheckResult | null;
+  updateFeedback: string | null;
+  installNote: string | null;
+  installing: boolean;
+  installProgress: UpdateProgress | null;
+  onCheckUpdate: () => Promise<UpdateCheckResult>;
+  onInstallUpdate: () => Promise<void>;
   license: LicenseState | null;
   onActivate: (key: string) => Promise<void>;
   onClose: () => void;
@@ -41,6 +55,13 @@ export function SettingsDialog({
   onLoggingChange,
   updateSettings,
   onUpdateEnabledChange,
+  updateNotice,
+  updateFeedback,
+  installNote,
+  installing,
+  installProgress,
+  onCheckUpdate,
+  onInstallUpdate,
   license,
   onActivate,
   onClose,
@@ -72,6 +93,13 @@ export function SettingsDialog({
               onLoggingChange={onLoggingChange}
               updateSettings={updateSettings}
               onUpdateEnabledChange={onUpdateEnabledChange}
+              updateNotice={updateNotice}
+              updateFeedback={updateFeedback}
+              installNote={installNote}
+              installing={installing}
+              installProgress={installProgress}
+              onCheckUpdate={onCheckUpdate}
+              onInstallUpdate={onInstallUpdate}
             />
           ) : null}
           {tab === "selfcheck" ? <SelfCheckSection /> : null}

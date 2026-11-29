@@ -65,6 +65,13 @@ export interface UpdateCheckResult {
   checkedAt: number;
 }
 
+/** 安装更新时的下载进度（与 backend.installUpdate 的进度回调保持一致）。 */
+export interface UpdateProgress {
+  received: number;
+  total: number | null;
+  done: boolean;
+}
+
 export interface LicenseState {
   status: "trial" | "active" | "expired";
   trialDaysLeft: number;

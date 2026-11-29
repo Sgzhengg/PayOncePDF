@@ -205,12 +205,74 @@ select {
 
 /* 侧栏底部唯一入口：关于 / 运行自检 / 授权 / 网络活动都收进了设置对话框 */
 .footer-btn-settings {
+  position: relative;
   color: var(--text);
   font-weight: 600;
 }
 
 .footer-btn-settings:hover {
   background: var(--surface-3);
+}
+
+/* 在线热更：有已确认的新版本时，「设置」右上角的小红点 */
+.update-dot {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 2px var(--surface);
+  animation: update-dot-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes update-dot-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.82); opacity: 0.75; }
+}
+
+/* 设置 → 关于：有可用更新时「检查更新」旁的版本提示框 */
+.update-banner {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--warm) 45%, transparent);
+  background: var(--warm-soft);
+  border-radius: 8px;
+}
+
+.update-banner-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.update-banner-notes {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.update-progress {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.update-banner .btn {
+  flex: none;
 }
 
 /* ---------- 中间工作区 ---------- */

@@ -321,6 +321,35 @@ for (let i = 0; i < 30; i += 1) {
 }
 check('Esc 取消运行中任务', Boolean(cancelledText.includes('已取消')), `状态=${cancelledText}`);
 
+// 8. 在线热更：本机记录了已知新版本时，侧栏「设置」亮红点、「关于」页签出现版本提示框。
+// 放到最后做，因为要 reload 页面（会清掉 mock 文件列表）；预览模式没有真实更新服务器，
+// 用 localStorage 种一条「已知新版本」驱动与桌面版完全相同的 UI 链路。
+await evaluate("localStorage.setItem('payoncepdf.updateKnownVersion', '1.1.0'); true");
+await send('Page.reload', { ignoreCache: true });
+let reloaded = false;
+for (let i = 0; i < 40; i += 1) {
+  reloaded = await evaluate("Boolean(document.querySelector('.dropzone'))");
+  if (reloaded) break;
+  await sleep(300);
+}
+await sleep(600);
+const dotVisible = await evaluate("Boolean(document.querySelector('.footer-btn-settings .update-dot'))");
+check('有新版本时「设置」按钮亮红点', dotVisible === true, `红点=${dotVisible}`);
+await evaluate(`(() => {
+  const btn = Array.from(document.querySelectorAll('.footer-btn')).find(b => b.textContent.includes('设置'));
+  btn.click(); return true;
+})()`);
+await sleep(400);
+const bannerText = await evaluate("document.querySelector('.update-banner')?.textContent ?? ''");
+const bannerButton = await evaluate("Boolean([...document.querySelectorAll('.update-banner .btn')].find(b => b.textContent.includes('立即更新')))");
+const bannerVersion = await evaluate("document.querySelector('.update-banner b')?.textContent?.trim()");
+check(
+  '设置内出现版本提示框（含新版本号与「立即更新」）',
+  bannerVersion === '发现新版本 v1.1.0' && bannerButton,
+  `提示框=${bannerVersion ?? '未出现'}; 立即更新按钮=${bannerButton}; 全文=${bannerText.slice(0, 60)}`,
+);
+await evaluate("localStorage.removeItem('payoncepdf.updateKnownVersion'); true");
+
 console.log(results.join('\n'));
 const failed = results.filter((r) => r.startsWith('FAIL')).length;
 console.log(`\nUI 交互冒烟: ${results.length - failed} PASS / ${failed} FAIL`);
