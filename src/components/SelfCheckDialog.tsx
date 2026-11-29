@@ -9,18 +9,16 @@ import {
   summarizeSelfCheck,
   verdictText,
 } from "../lib/selfcheck";
-import { Dialog } from "./Dialog";
-
-interface SelfCheckDialogProps {
-  onClose: () => void;
-}
 
 /**
  * F21 自检面板（参考 Grabber 设置里的「运行自检」）：
  * 一键跑完本地引擎能自证的项目，失败逐条可定位，报告可复制 / 可打开所在目录；
  * 自检覆盖不到的项目单独列成「仍需真机验证」，不把跳过伪装成通过。
+ *
+ * 2026-11-29 起：「运行自检」不再是独立对话框，而是「设置」对话框里的一个页签；
+ * 外壳（标题 / 关闭按钮）由 SettingsDialog 统一提供，这里只渲染内容。
  */
-export function SelfCheckDialog({ onClose }: SelfCheckDialogProps) {
+export function SelfCheckSection() {
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<SelfCheckReport | null>(null);
   const [error, setError] = useState("");
@@ -74,7 +72,7 @@ export function SelfCheckDialog({ onClose }: SelfCheckDialogProps) {
   const groups = report ? groupSelfCheckCases(report.cases) : [];
 
   return (
-    <Dialog title="运行自检" onClose={onClose}>
+    <>
       <p className="dialog-lead">
         一次跑完不依赖人眼的检查：环境依赖、纯逻辑、真实引擎处理（用内置样本 PDF，不碰你的文件、不联网、不占导出授权）。
         结果自动写到下载目录的 <code>selftest-*.json</code>。
@@ -184,6 +182,6 @@ export function SelfCheckDialog({ onClose }: SelfCheckDialogProps) {
           ) : null}
         </>
       ) : null}
-    </Dialog>
+    </>
   );
 }

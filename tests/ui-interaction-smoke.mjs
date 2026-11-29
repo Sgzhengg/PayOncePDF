@@ -278,14 +278,22 @@ check(
   `含中文水印=${decorateBody?.includes('水印文字支持中文')}; 含页眉页脚边界=${decorateBody?.includes('页眉 / 页脚仍用 Helvetica/WinAnsi')}`,
 );
 
-// 6. 授权 / 关于对话框可打开
+// 6. 「设置」对话框可打开，页签可切换（2026-11-29：侧栏底部收敛为单个设置入口）
 await evaluate(`(() => {
-  const btn = Array.from(document.querySelectorAll('.footer-btn')).find(b => b.textContent.includes('授权'));
+  const btn = Array.from(document.querySelectorAll('.footer-btn')).find(b => b.textContent.includes('设置'));
   btn.click(); return true;
 })()`);
 await sleep(300);
 const dialogTitle = await evaluate("document.querySelector('.dialog h2, [role=dialog] h2')?.textContent?.trim()");
-check('底部信息入口可打开对话框', Boolean(dialogTitle), `对话框标题=${dialogTitle ?? '未找到'}`);
+check('底部设置入口可打开对话框', dialogTitle === '设置', `对话框标题=${dialogTitle ?? '未找到'}`);
+await evaluate(`(() => {
+  const tab = Array.from(document.querySelectorAll('.settings-tab')).find(b => b.textContent.includes('授权'));
+  tab.click(); return true;
+})()`);
+await sleep(200);
+const licenseVisible = await evaluate("Boolean(document.querySelector('.settings-content .license-form'))");
+const tabSelected = await evaluate("document.querySelector('.settings-tab[aria-selected=true]')?.textContent?.trim()");
+check('设置内「授权」页签可切换', licenseVisible && tabSelected === '授权', `选中页签=${tabSelected ?? '未找到'}; 授权表单可见=${licenseVisible}`);
 
 // 7. Esc 关闭对话框；再次运行后用 Esc 取消任务
 await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true");

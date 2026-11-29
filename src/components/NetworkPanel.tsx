@@ -1,9 +1,9 @@
-import { Dialog } from "./Dialog";
-
 // PRD §6.4：网络活动说明页，教用户自行验证文件不会外发。
-export function NetworkPanel({ onClose }: { onClose: () => void }) {
+// 2026-11-29 起：「网络活动」不再是独立对话框，而是「设置」对话框里的一个页签。
+
+export function NetworkSection() {
   return (
-    <Dialog title="网络活动" onClose={onClose}>
+    <>
       <p className="dialog-lead">除首次激活外，本应用不会发起任何网络请求。</p>
       <ul className="bullet-list">
         <li>文件不会发送到任何服务器，合并、拆分、压缩、转换、OCR、签名与批量全部在本机完成。</li>
@@ -19,6 +19,6 @@ export function NetworkPanel({ onClose }: { onClose: () => void }) {
         <li>执行一次任意处理任务，观察是否有文件数据流向外部地址。</li>
         <li>断开网络后重复操作，功能应照常可用（首次激活除外）。</li>
       </ol>
-    </Dialog>
+    </>
   );
 }

@@ -76,18 +76,27 @@ class Cdp {
 }
 
 async function verifyUi(cdp) {
+  // 2026-11-29：侧栏底部收敛为单个「设置」入口，先开设置再切「运行自检」页签。
   const opened = await cdp.eval(`(() => {
     const b = [...document.querySelectorAll('.sidebar-footer button')]
-      .find((x) => x.textContent.trim() === '运行自检');
+      .find((x) => x.textContent.trim() === '设置');
     if (!b) return 'no-sidebar-button';
     b.click();
     return 'clicked';
   })()`, false);
   await sleep(400);
   const hasDialog = await cdp.eval(
-    `Boolean(document.querySelector('.dialog[aria-label="运行自检"]'))`,
+    `Boolean(document.querySelector('.dialog[aria-label="设置"]'))`,
     false,
   );
+  const switched = await cdp.eval(`(() => {
+    const b = [...document.querySelectorAll('.settings-tab')]
+      .find((x) => x.textContent.trim() === '运行自检');
+    if (!b) return 'no-settings-tab';
+    b.click();
+    return 'switched';
+  })()`, false);
+  await sleep(200);
   const clicked = await cdp.eval(`(() => {
     const b = [...document.querySelectorAll('.dialog .btn-primary')]
       .find((x) => x.textContent.includes('运行自检'));
@@ -104,7 +113,7 @@ async function verifyUi(cdp) {
   const summaryText = rendered
     ? await cdp.eval(`document.querySelector('.selfcheck-summary').innerText`, false)
     : "";
-  console.log("[6] UI 面板:", opened, "dialog=", hasDialog, "run=", clicked, "rendered=", rendered);
+  console.log("[6] UI 面板:", opened, "dialog=", hasDialog, "tab=", switched, "run=", clicked, "rendered=", rendered);
   console.log("    ", summaryText.replace(/\n/g, " | "));
   const shot = await cdp.send("Page.captureScreenshot", {
     format: "png",

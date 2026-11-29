@@ -2,25 +2,27 @@ import { useState } from "react";
 import type { AppInfo, UpdateCheckResult, UpdateSettings } from "../lib/types";
 import { checkUpdate, installUpdate } from "../lib/backend";
 import { CheckboxField } from "./Field";
-import { Dialog } from "./Dialog";
 
-interface AboutDialogProps {
+interface AboutSectionProps {
   info: AppInfo | null;
   logging: boolean;
   onLoggingChange: (value: boolean) => void;
   updateSettings: UpdateSettings;
   onUpdateEnabledChange: (value: boolean) => void;
-  onClose: () => void;
 }
 
-export function AboutDialog({
+/**
+ * 「设置 → 关于」页签内容。原来是与本文件同名的独立对话框，
+ * 2026-11-29 应用户要求把侧栏底部的信息入口收敛进「设置」，这里只保留内容，
+ * 外壳（标题 / 关闭按钮）由 SettingsDialog 统一提供。
+ */
+export function AboutSection({
   info,
   logging,
   onLoggingChange,
   updateSettings,
   onUpdateEnabledChange,
-  onClose,
-}: AboutDialogProps) {
+}: AboutSectionProps) {
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState<UpdateCheckResult | null>(null);
   const [installNote, setInstallNote] = useState<string | null>(null);
@@ -45,8 +47,8 @@ export function AboutDialog({
   };
 
   return (
-    <Dialog title="关于 PayOnce PDF" onClose={onClose}>
-      <p className="dialog-lead">一次买断，打开即用，文件只在这台电脑上处理。</p>
+    <>
+      <p className="dialog-lead">PayOnce PDF：一次买断，打开即用，文件只在这台电脑上处理。</p>
 
       <dl className="info-list">
         <div>
@@ -132,6 +134,6 @@ export function AboutDialog({
           onChange={onLoggingChange}
         />
       </div>
-    </Dialog>
+    </>
   );
 }

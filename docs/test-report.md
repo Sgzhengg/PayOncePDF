@@ -1812,3 +1812,35 @@ npx tauri build --bundles nsis && npm run bundle:rename
 
 - 链路本身没有改善：国内用户仍走 SJC/SEA，单流仍是 100–250 KB/s。要真正提速需**国内对象存储镜像**（阿里云 OSS / 腾讯云 COS 默认域名可公网直读，绑自有域名需备案）或 Cloudflare Argo（付费，收益不确定）。
 - 安装包仍**无 Authenticode 签名**，Windows 会提示未知发布者；macOS 产物仍未构建。
+
+## 43. 侧栏信息入口收敛进「设置」对话框（2026-11-29）
+
+用户指出侧栏底部「信息 / 关于 / 运行自检 / 授权 / 网络活动」五个入口应合并进「设置」。
+
+### 43.1 改动
+
+| 文件 | 改动 |
+| --- | --- |
+| `src/components/SettingsDialog.tsx` | **新增**：带左侧页签（关于 / 运行自检 / 授权 / 网络活动）的统一设置对话框，`wide` 版 Dialog |
+| `src/components/Sidebar.tsx` | 底部五个入口收敛为单个「设置」按钮；`DialogView` 收窄为 `"settings" \| "paywall"` |
+| `src/components/AboutDialog.tsx` | `AboutDialog` → `AboutSection`（去 Dialog 外壳），内容原样保留 |
+| `src/components/SelfCheckDialog.tsx` | `SelfCheckDialog` → `SelfCheckSection`（去 Dialog 外壳） |
+| `src/components/LicensePanel.tsx` | `LicensePanel` → `LicenseSection`（去 Dialog 外壳） |
+| `src/components/NetworkPanel.tsx` | `NetworkPanel` → `NetworkSection`（去 Dialog 外壳） |
+| `src/components/Dialog.tsx` | 增加可选 `wide` 属性（`min(720px, 100%)`） |
+| `src/App.tsx` | 四个对话框渲染点合并为一个 `SettingsDialog`；新增 `settingsTab` state；缴费弹窗「打开授权页」改为 `settingsTab="license"` 打开设置 |
+| `src/styles.css` | 新增 `.settings-layout / .settings-tabs / .settings-tab / .dialog-wide / .footer-btn-settings`，悬停色改用主题变量（深浅两套都正确） |
+
+缴费弹窗（paywall）仍为独立对话框，不经侧栏；到期自动弹窗逻辑不变。
+
+### 43.2 验证
+
+- `npm run build`：tsc + vite 通过。
+- `npm test`：81/81 通过（`rename-contract` 的品牌断言同步改为 AboutDialog 含 `PayOnce PDF`、SettingsDialog 含 `设置`）。
+- `tests/ui-interaction-smoke.mjs`（CDP 无头 Edge，27 项）：**27 PASS / 0 FAIL**，含新增两条：「底部设置入口可打开对话框（标题=设置）」「设置内『授权』页签可切换」。
+- 截图目检（深色主题）：`tests/out/settings-about.png`、`settings-selfcheck.png`、`settings-license.png` —— 页签高亮、表单、表格均正常，无重叠/溢出。
+- `tests/selfcheck-real-window.mjs`（真窗口 CDP）同步改为：点侧栏「设置」→ 切「运行自检」页签 → 点运行；真机上仍需各点一次。
+
+### 43.3 文档同步
+
+`CONTRACT.md`、`docs/user-manual.md`、`docs/error-codes.md`、`docs/support-template.md`、`docs/real-device-test-plan.md` 中的「信息 → 运行自检」「关于 / 网络活动」等旧路径描述已改为「设置 → …」。

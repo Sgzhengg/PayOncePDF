@@ -57,11 +57,9 @@ import { ParamPanel } from "./components/ParamPanel";
 import type { ParamOnChange } from "./components/ParamPanel";
 import { ProgressBar } from "./components/ProgressBar";
 import type { JobStatus, ProgressState } from "./components/ProgressBar";
-import { AboutDialog } from "./components/AboutDialog";
-import { LicensePanel } from "./components/LicensePanel";
-import { NetworkPanel } from "./components/NetworkPanel";
+import { SettingsDialog } from "./components/SettingsDialog";
+import type { SettingsTab } from "./components/SettingsDialog";
 import { PaywallDialog } from "./components/PaywallDialog";
-import { SelfCheckDialog } from "./components/SelfCheckDialog";
 import { shouldShowPaywall } from "./lib/commerce";
 
 // 参数 → 契约 §3 命令与 §4 请求类型的映射。所有请求带 jobId，密码等可选字段按需展开。
@@ -421,6 +419,8 @@ export default function App() {
     ownEditedRef.current.clear();
   }, []);
   const [dialog, setDialog] = useState<DialogView | null>(null);
+  // 「设置」对话框当前页签；侧栏只开默认页，缴费弹窗跳授权页时置为 license。
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("about");
   const [license, setLicense] = useState<LicenseState | null>(null);
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [logging, setLoggingState] = useState(false);
@@ -1117,29 +1117,27 @@ export default function App() {
         onOpenFolder={openFolder}
       />
 
-      {dialog === "about" ? (
-        <AboutDialog
+      {dialog === "settings" ? (
+        <SettingsDialog
+          key={settingsTab}
+          initialTab={settingsTab}
           info={appInfo}
           logging={logging}
           onLoggingChange={handleLogging}
           updateSettings={updateSettings}
           onUpdateEnabledChange={handleUpdateEnabled}
-          onClose={() => setDialog(null)}
-        />
-      ) : null}
-      {dialog === "license" ? (
-        <LicensePanel
-          state={license}
+          license={license}
           onActivate={handleActivate}
           onClose={() => setDialog(null)}
         />
       ) : null}
-      {dialog === "network" ? <NetworkPanel onClose={() => setDialog(null)} /> : null}
-      {dialog === "selfcheck" ? <SelfCheckDialog onClose={() => setDialog(null)} /> : null}
       {dialog === "paywall" ? (
         <PaywallDialog
           state={license}
-          onOpenLicense={() => setDialog("license")}
+          onOpenLicense={() => {
+            setSettingsTab("license");
+            setDialog("settings");
+          }}
           onClose={() => setDialog(null)}
         />
       ) : null}

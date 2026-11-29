@@ -1,7 +1,9 @@
 import { ALL_TOOLS } from "../lib/params";
 import type { ToolId } from "../lib/types";
 
-export type DialogView = "about" | "license" | "network" | "paywall" | "selfcheck";
+// 2026-11-29 起侧栏底部只留一个「设置」入口：关于 / 运行自检 / 授权 / 网络活动
+// 全部移进 SettingsDialog 的页签；paywall 仍由缴费弹窗单独触发，不经侧栏。
+export type DialogView = "settings" | "paywall";
 
 interface SidebarProps {
   active: ToolId;
@@ -10,13 +12,6 @@ interface SidebarProps {
   /** 收起左侧工具栏，把空间让给文档画布（顶栏「工具」开关可再展开）。 */
   onCollapse?: () => void;
 }
-
-const FOOTER_ITEMS: { view: DialogView; label: string }[] = [
-  { view: "about", label: "关于" },
-  { view: "selfcheck", label: "运行自检" },
-  { view: "license", label: "授权" },
-  { view: "network", label: "网络活动" },
-];
 
 export function Sidebar({ active, onSelect, onOpen, onCollapse }: SidebarProps) {
   return (
@@ -55,17 +50,15 @@ export function Sidebar({ active, onSelect, onOpen, onCollapse }: SidebarProps) 
       </ul>
 
       <div className="sidebar-footer">
-        <span className="footer-heading">信息</span>
-        {FOOTER_ITEMS.map((item) => (
-          <button
-            type="button"
-            key={item.view}
-            className="footer-btn"
-            onClick={() => onOpen(item.view)}
-          >
-            {item.label}
-          </button>
-        ))}
+        <button
+          type="button"
+          className="footer-btn footer-btn-settings"
+          aria-haspopup="dialog"
+          title="关于、运行自检、授权与网络活动都在这里"
+          onClick={() => onOpen("settings")}
+        >
+          设置
+        </button>
       </div>
     </nav>
   );

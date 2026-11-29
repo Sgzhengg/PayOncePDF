@@ -108,7 +108,7 @@ $env:PAYONCEPDF_ACTIVATE_URL = "http://127.0.0.1:8787/api/activate"
 |---|---|---|
 | RD-G0-01 | 首次启动 A 路径 | 窗口标题 `PayOnce PDF`；侧栏 `PayOnce PDF / 一次付费 PDF`；**15 个**工具入口；首屏 "Your files never leave this computer." |
 | RD-G0-02 | 「关于」对话框 | `1.0.0`、platform `windows`、arch `x86_64`、`preview=false`、`telemetry=false`（**不得是 `preview / browser / n/a`**） |
-| RD-G0-03 | 组件自检（关于 / 网络活动） | `qpdf` / `tesseract` / `pdfium` / `tessdata` 四项 `ready=true`；已装语言至少 `eng` + `chi_sim` |
+| RD-G0-03 | 组件自检（设置 → 关于） | `qpdf` / `tesseract` / `pdfium` / `tessdata` 四项 `ready=true`；已装语言至少 `eng` + `chi_sim` |
 | RD-G0-04 | 授权面板 | `status=trial`、`trialDaysLeft=7`、`canExport=true`；全程无登录/注册/邮箱/购买弹窗 |
 | RD-G0-05 | 网络活动面板 | 三类请求口径（激活 / 可选更新检查 / 主动装语言包）；无遥测声明 |
 | RD-G0-06 | B 路径安装后重复 G0-01~03 | 安装态同样达标（**注意 §6 BLOCK**）；SmartScreen 警告属预期，记入 `notes` |
@@ -292,7 +292,7 @@ $env:PAYONCEPDF_ACTIVATE_URL = "http://127.0.0.1:8787/api/activate"
 ## 9. 自检先行：把真机工作量压到「只能人工验」的部分（2026-11-24，F21）
 
 参考 Grabber 的 `设置 → 运行自检`（逐条 `{case, ok, ms, detail}`、报告写 `selftest-*.json`、前端一键复制结果），
-PayOnce PDF 增加应用内功能自检：**侧栏「信息 → 运行自检」**。目的是先把引擎层缺陷在真机 GUI 之外一次性暴露，
+PayOnce PDF 增加应用内功能自检：**侧栏「设置 → 运行自检」**（2026-11-29 起信息入口收敛进设置对话框）。目的是先把引擎层缺陷在真机 GUI 之外一次性暴露，
 避免带着明知有问题的包跑完一整轮人工用例再返工。
 
 ### 9.1 自检能证明什么
@@ -358,7 +358,7 @@ PayOnce PDF 增加应用内功能自检：**侧栏「信息 → 运行自检」*
 
 1. 拿到包先核对 SHA-256：官网下载页可在浏览器内本机校验，记录卡填「设备 / 系统版本 / 是否全新安装 / 网络环境 / 包哈希前 12 位 / 日期 / 测试人」。
 2. 全新安装 → 5 秒内出主窗口、无白屏；记下机器码，授权状态显示「试用剩余 7 天」。
-3. 侧栏「信息 → 运行自检」→ `selftest-<时间戳>.json`，`summary.failed === 0`（当前 release **32/32**）；有 FAIL 先按 `case + detail` 修包再往下，不把坏包带上真机。
+3. 侧栏「设置 → 运行自检」→ `selftest-<时间戳>.json`，`summary.failed === 0`（当前 release **32/32**）；有 FAIL 先按 `case + detail` 修包再往下，不把坏包带上真机。
 4. **安装态 OCR 真跑一次**（`chi_sim` + `eng` 随包）：验证 tessdata 路径修复在 B 路径生效，对应 `RD-BLOCK-01` / `RD-BLOCK-02`，不得因配置已改而跳过。
 5. 一条完整闭环：打开扫描件 → 合并 / OCR / 就地改字 → 导出真实文件 → 用第三方阅读器打开核对文字层与版式。
 6. 断网冷启动：主界面正常、导出可用，抓包确认运行时只有三类请求（激活 / 手动更新检查 / 手动装 OCR 语言包），见 §4 G7。

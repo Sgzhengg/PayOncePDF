@@ -3,12 +3,10 @@ import type { LicenseState } from "../lib/types";
 import { describeError } from "../lib/errors";
 import { openPaymentPage } from "../lib/commerce";
 import { TextField } from "./Field";
-import { Dialog } from "./Dialog";
 
-interface LicensePanelProps {
+interface LicenseSectionProps {
   state: LicenseState | null;
   onActivate: (key: string) => Promise<void>;
-  onClose: () => void;
 }
 
 function statusText(state: LicenseState | null): string {
@@ -18,7 +16,11 @@ function statusText(state: LicenseState | null): string {
   return "试用已结束";
 }
 
-export function LicensePanel({ state, onActivate, onClose }: LicensePanelProps) {
+/**
+ * 「设置 → 授权」页签内容。原来是独立的 LicensePanel 对话框，
+ * 2026-11-29 起并入「设置」对话框，外壳由 SettingsDialog 统一提供。
+ */
+export function LicenseSection({ state, onActivate }: LicenseSectionProps) {
   const [key, setKey] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,7 +39,7 @@ export function LicensePanel({ state, onActivate, onClose }: LicensePanelProps) 
   };
 
   return (
-    <Dialog title="授权" onClose={onClose}>
+    <>
       <dl className="info-list">
         <div>
           <dt>当前状态</dt>
@@ -97,6 +99,6 @@ export function LicensePanel({ state, onActivate, onClose }: LicensePanelProps) 
           {error}
         </p>
       ) : null}
-    </Dialog>
+    </>
   );
 }

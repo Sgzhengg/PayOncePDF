@@ -199,8 +199,18 @@ select {
 }
 
 .footer-btn:hover {
-  background: #f2f6f6;
+  background: var(--surface-2);
   color: var(--text);
+}
+
+/* 侧栏底部唯一入口：关于 / 运行自检 / 授权 / 网络活动都收进了设置对话框 */
+.footer-btn-settings {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.footer-btn-settings:hover {
+  background: var(--surface-3);
 }
 
 /* ---------- 中间工作区 ---------- */
@@ -813,6 +823,57 @@ textarea.text-input {
   border-radius: 10px;
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.2);
   outline: none;
+}
+
+/* 「设置」对话框：带左侧页签，整体比普通对话框宽一点 */
+.dialog-wide {
+  width: min(720px, 100%);
+}
+
+.settings-layout {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  min-height: 320px;
+}
+
+.settings-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 0 0 118px;
+  padding: 2px;
+  border-right: 1px solid var(--border);
+}
+
+.settings-tab {
+  text-align: left;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.settings-tab:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.settings-tab.is-active {
+  background: var(--surface-3);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.settings-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .dialog-header {

@@ -77,7 +77,8 @@ test('事件名：Rust 常量与 TS 监听器使用同一 payoncepdf:// 命名�
 
 test('用户可见文案：侧栏、关于页、邮件正文、站点页脚', () => {
   assert.match(read('src/components/Sidebar.tsx'), /PayOnce PDF/);
-  assert.match(read('src/components/AboutDialog.tsx'), /关于 PayOnce PDF/);
+  assert.match(read('src/components/AboutDialog.tsx'), /PayOnce PDF/);
+  assert.match(read('src/components/SettingsDialog.tsx'), /设置/);
   assert.match(read('src/lib/params.ts'), /附件由 PayOnce PDF 在本机生成/);
   assert.match(read('index.html'), /<title>PayOnce PDF/);
   assert.match(read('site/index.html'), /Support: hello@payoncepdf\.com/);
