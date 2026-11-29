@@ -1,0 +1,24 @@
+{
+  "$comment": "PayOncePDF 外部探测目标（GitHub Actions 每 6h 跑一次，scripts/probe_run.mjs 消费）。size_bytes 用于与 HEAD Content-Length 对账；改包后须同步更新。",
+  "pages": [
+    { "target": "site:home", "path": "/" },
+    { "target": "site:pricing", "path": "/pricing.html" },
+    { "target": "site:download", "path": "/download.html" },
+    { "target": "site:help", "path": "/help.html" },
+    { "target": "site:privacy", "path": "/privacy.html" },
+    { "target": "site:terms", "path": "/terms.html" },
+    { "target": "site:en-home", "path": "/en/" },
+    { "target": "site:en-download", "path": "/en/download.html" }
+  ],
+  "downloads": [
+    {
+      "target": "dl:1.0.1",
+      "url": "https://dl.payoncepdf.com/v1.0.1/PayOnce-PDF-Setup-1.0.1.exe",
+      "size_bytes": 19375119,
+      "sha256": "39121646c9ebc791ecaf6019705d3d75cc7c1ab484303ec896c4f24df3e67147"
+    }
+  ],
+  "sums": [
+    { "target": "sums:1.0.1", "url": "https://dl.payoncepdf.com/v1.0.1/SHA256SUMS.txt" }
+  ]
+}

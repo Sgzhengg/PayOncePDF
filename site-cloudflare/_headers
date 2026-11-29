@@ -23,5 +23,20 @@
 /wrangler.toml
   X-Robots-Tag: noindex
 
+/ops
+  X-Robots-Tag: noindex
+
+/ops.html
+  X-Robots-Tag: noindex
+
+/ops.js
+  X-Robots-Tag: noindex
+  # 看板脚本必须即时生效：运维改完立即要看结果，不能吃 4 小时默认缓存
+  Cache-Control: public, max-age=0, must-revalidate
+
+/migrations/*
+  X-Robots-Tag: noindex
+  Content-Type: text/plain; charset=utf-8
+
 # HTML 走边缘缓存但即时校验；styles.css 单独给 1 小时缓存（文件名无内容哈希，
 # 不宜设过长，否则改样式后 CDN 不能及时更新）。

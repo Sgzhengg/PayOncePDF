@@ -4,7 +4,7 @@
 
 | 目录 | 角色 | 能否对外部署 |
 | --- | --- | --- |
-| `site-cloudflare/` | **唯一官网**：Cloudflare Pages，中英 8 页深色静态站 | ✅ 是 |
+| `site-cloudflare/` | **唯一官网**：Cloudflare Pages，中英 12 页深色静态站 + 运维后台（`/ops`，Pages Functions + D1，2026-11-29 上线） | ✅ 是 |
 | `site/` | 2026-11-16 时代的浅色 6 页旧站（15 工具口径、旧定价、指向 `../docs/*.md` 的死链） | ❌ **禁止**，历史归档 |
 | `dist/` | `npm run build` 产出的浏览器预览版 React 应用；UI 常驻「预览模式：未调用本地引擎」，预览模式下任意合规 key 会把授权显示为 active | ❌ **禁止**，非官网 |
 
@@ -262,6 +262,8 @@
 **优先级建议（按先例修订）**：① 第 8 项 Email Routing（零成本，让所有 `mailto:` 变成有效入口）→ ② 第 1/2 项一起做（Gumroad 与激活服务必须共用订单校验，方案见 `docs/activation-service-plan.md`）→ ③ 第 5/6 项决定安装包能否对外分发 → ④ 第 4 项在签名完成后才有意义 → ⑤ 第 3、9、10、11 项按需，其中 11 已降级。
 
 **仍然 NO-GO（未伪装完成）**：Gumroad 商品与结账、生产激活端点、生产 minisign、代码签名与公证、macOS 产物、真机双平台端到端，以及法务页里运营主体全称 / 数据留存期限的补充。
+
+**运维后台（2026-11-29 新增，已上线）**：`https://payoncepdf.com/ops`（Basic Auth，密码见 `E:\payoncepdf-keys\ops-password.txt`），参考 zhuazhua.video/ops：D1 `payoncepdf-ops`（uuid `6a05b936-…`）+ Pages Functions（`site-cloudflare/functions/`）+ 读取侧巡检（R2 对账 / STALE_PROBE 兜底）+ GitHub Actions 每 6h 外部探测（`ops-probe.yml`）。**待用户执行**：仓库 Actions secrets `PROBE_INGEST_URL` / `PROBE_TOKEN`（值见 `docs/OPS_BACKEND.md` 第三节；未配置前探测 workflow 显式失败，读取侧巡检不受影响）。激活服务上线后订单/授权数据直接落入已建好的 `orders / licenses / events` 表。
 
 **分发状态（2026-11-25 变更）**：用户明确选择「放真实安装包直链」，Windows 包已对外提供下载。**它仍无 Authenticode 签名**，Windows 会提示未知发布者，官网下载页/帮助页已如实披露，并给出 SHA-256 校验与邮件兜底。不要把「已可下载」说成「已签名」或「已公证」。
 

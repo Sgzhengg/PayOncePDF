@@ -5,9 +5,26 @@
 name = "payoncepdf"
 compatibility_date = "2026-11-23"
 
-# 本目录就是静态输出目录：8 页 HTML + 共享 styles.css，无构建步骤。
+# 本目录是静态输出目录（12 页 HTML + 共享 styles.css），
+# 另含 functions/（运维后台 Pages Functions）与 migrations/（D1 迁移，不作为静态资源）。
 pages_build_output_dir = "."
 
-# 注意：本项目不使用 KV / D1 / R2 / Workers 函数，纯静态站。
-# 自定义域名 payoncepdf.com 在 Cloudflare Dashboard 的 Pages 项目里绑定，
-# 不写在这里（域名需先在 Cloudflare 账号下完成 NS 接入）。
+# ── 运维后台绑定（2026-11-29，参考 Grabber /ops 的做法）──────────────────────
+# D1：payoncepdf-ops（uuid 6a05b936-6bed-4e75-a57b-560577a0ed05，WNAM）
+#     迁移：npx wrangler d1 execute payoncepdf-ops --remote --file migrations/001_init.sql
+[[d1_databases]]
+binding = "OPS_DB"
+database_name = "payoncepdf-ops"
+database_id = "6a05b936-6bed-4e75-a57b-560577a0ed05"
+
+# R2：下载桶（只读对账用——校验直链对象存在、大小与 releases.size_bytes 一致）
+[[r2_buckets]]
+binding = "DL"
+bucket_name = "payoncepdf-dl"
+
+# Pages Secrets（Dashboard 或 wrangler pages secret put 配置，写入后须重新部署）：
+#   OPS_PASSWORD    /ops 与 /api/ops/* 的 Basic Auth 密码（用户名固定 payoncepdf）；
+#                   未配置时中间件返回 503 fail-closed，看板不可用但静态站不受影响
+#   PROBE_TOKEN     探测机 POST /api/probe/ingest 的 Bearer
+#   ALERT_WEBHOOK   （可选）企业微信群机器人地址，P1 事件开/关时推送
+# 自定义域名 payoncepdf.com 在 Cloudflare Dashboard 的 Pages 项目里绑定（已完成）。

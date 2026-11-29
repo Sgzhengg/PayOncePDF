@@ -42,6 +42,9 @@ const REQUIRED = [
   'README.md',
   'verify-sha256.js',
   'get-build.js',
+  // 运维后台（2026-11-29）：看板页 + 外部脚本（CSP script-src 'self' 禁内联）
+  'ops.html',
+  'ops.js',
 ];
 
 // 干净路径只在 Cloudflare Pages / 专用预览脚本下生效，页面内链接必须直连 .html
@@ -332,6 +335,31 @@ export async function checkHttp(base) {
     failures.length
       ? failures.slice(0, 5).join(' | ') + (failures.length > 5 ? ` …共 ${failures.length} 项` : '')
       : `${paths.length} 条路径均可达（允许 Pages 的 .html→干净路径 308），标题与产品标识齐全`);
+
+  // 运维后台门禁（2026-11-29）：
+  //   /ops 必须被 Basic Auth 拦住（401）——fail-closed 证明；503 表示未配 OPS_PASSWORD，也算拦截成功；
+  //   /api/health 必须返回 200 JSON 且带 ok 字段（公开端点，供外部健康检查）。
+  //   本地预览没有 Functions，跳过这两项（不影响静态门禁）。
+  if (!isLocal) {
+    try {
+      const r = await fetch(origin + '/ops', { redirect: 'manual', signal: AbortSignal.timeout(12_000) });
+      const guarded = r.status === 401 || r.status === 503;
+      add('运维看板鉴权（fail-closed）', guarded,
+        guarded ? `HTTP ${r.status}（${r.status === 401 ? 'Basic Auth 生效' : '未配置 OPS_PASSWORD，看板停用'}）` : `HTTP ${r.status}——看板未受保护！`);
+    } catch (e) {
+      add('运维看板鉴权（fail-closed）', false, `无法读取：${e?.message || e}`);
+    }
+    try {
+      const r = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(12_000) });
+      const body = await r.json().catch(() => ({}));
+      add('运维健康端点', r.status === 200 && typeof body.ok === 'boolean',
+        r.status === 200
+          ? `ok=${body.ok} degraded=${body.degraded} 事件=${body.stats?.openIncidents ?? '?'}`
+          : `HTTP ${r.status}`);
+    } catch (e) {
+      add('运维健康端点', false, `无法读取：${e?.message || e}`);
+    }
+  }
 
   if (!isLocal) {
     try {
