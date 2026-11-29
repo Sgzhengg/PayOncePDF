@@ -159,10 +159,11 @@ export async function recordProbe(env: Env, entries: ProbeEntry[], source: strin
 }
 
 // ── 读取侧巡检（read-side 即巡检，与定时器解耦）────────────────────────────
-// 1. R2 对账：最新 release 的对象必须存在且大小与台账一致（不一致立即开 P1）。
-// 2. STALE_PROBE：任一 target 超过 24h 没有探测记录 → 开 P1，恢复后自动关。
+// R2 对账：最新 release 的对象必须存在且大小与台账一致（不一致立即开 P1）。
 // 每次调用幂等：已有同类未关闭事件时不重复开。
-const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
+// （2026-11-29 精简：定时外部探测与 STALE_PROBE/心跳兜底已移除——
+//   PayOncePDF 的宿主是全托管 Cloudflare，自身极可靠且有自己的状态页，
+//   定时探测在当前阶段价值趋近于零；保留发版登记后的 R2 对账这一步。）
 
 async function openIncidentOnce(
   env: Env,
@@ -188,12 +189,10 @@ async function openIncidentOnce(
 
 export async function readSideCheck(env: Env): Promise<{
   r2Checks: ProbeEntry[];
-  staleTargets: string[];
   opened: string[];
 }> {
   const now = Date.now();
   const r2Checks: ProbeEntry[] = [];
-  const staleTargets: string[] = [];
   const opened: string[] = [];
 
   // 1. R2 对账（有 releases 且绑定可用时才做；库为空 / 无绑定时降级为跳过）
@@ -270,39 +269,18 @@ export async function readSideCheck(env: Env): Promise<{
     // D1 / R2 绑定不可用：快照层会以 degraded 呈现，这里不再抛出
   }
 
-  // 2. STALE_PROBE：任一 target 超 24h 无探测（读取侧兜底，防止监控整体停摆仍显示全绿）
-  try {
-    const { results: targets } = await env.OPS_DB
-      .prepare("SELECT target FROM site_status")
-      .all<{ target: string }>();
-    for (const t of targets ?? []) {
-      const last = await env.OPS_DB
-        .prepare("SELECT MAX(started_at) AS lastAt FROM probe_runs WHERE target = ?1")
-        .bind(t.target)
-        .first<{ lastAt: number | null }>();
-      const lastAt = last?.lastAt ?? 0;
-      if (now - lastAt > STALE_AFTER_MS) {
-        staleTargets.push(t.target);
-        if (await openIncidentOnce(env, t.target, "STALE_PROBE", "P1", `${t.target} 超过 24 小时无探测记录，监控链路可能停摆`, "STALE_PROBE", now)) {
-          opened.push(`${t.target}:STALE_PROBE`);
-        }
-      }
-    }
-  } catch {
-    // 同上：库不可用时快照层呈现 degraded
-  }
-
-  return { r2Checks, staleTargets, opened };
+  return { r2Checks, opened };
 }
 
 // ── 健康快照（/api/health、/api/status、看板共用）───────────────────────────
-// 数据形状对齐 Grabber /ops（sites / sitesDetail / incidents / heartbeat / metrics），
+// 数据形状对齐 Grabber /ops（sites / sitesDetail / incidents / metrics），
 // 看板 JS 与 Grabber 同构，字段语义一一对应；releases 是 PayOncePDF 追加的发布台账。
+// （heartbeat/停摆兜底已随定时探测一起精简移除，见 readSideCheck 注释。）
 const iso = (ms: unknown): string | null =>
   typeof ms === "number" && ms > 0 ? new Date(ms).toISOString() : null;
 
 export async function snapshot(env: Env) {
-  // 读取侧即巡检：每次访问都会补跑一次幂等巡检（R2 对账 + stale 判定）
+  // 读取侧即巡检：每次访问都会补跑一次幂等巡检（R2 对账）
   const readSide = await readSideCheck(env);
   const now = Date.now();
 
@@ -323,30 +301,15 @@ export async function snapshot(env: Env) {
   const green = rows.filter((r) => r.state === "green").length;
   const unknown = rows.filter((r) => r.state === "unknown").length;
 
-  // 探测机心跳：只认外部探测机（source='probe'）的上报；读取侧巡检随访问触发，
-  // 不能用来证明监控链路活着（否则看板永远"心跳正常"，失去停摆兜底意义）。
-  const HB_STALE_MS = 12 * 60 * 60 * 1000; // 探测 6h 一轮，12h 无心跳视为停摆
-  const hbRow = await env.OPS_DB
-    .prepare("SELECT MAX(started_at) AS lastAt FROM probe_runs WHERE source = 'probe'")
-    .first<{ lastAt: number | null }>();
-  const lastSeen = hbRow?.lastAt ?? null;
-  const heartbeat = lastSeen
-    ? {
-        ok: now - lastSeen < HB_STALE_MS,
-        lastSeenAt: iso(lastSeen),
-        staleHours: Math.round(((now - lastSeen) / 3600000) * 10) / 10,
-      }
-    : { ok: false, lastSeenAt: null as string | null, staleHours: null as number | null };
-
   // 近 7 天平均恢复时长（MTTR），与 Grabber metrics.mttrHours 同义
   const mttrRow = await env.OPS_DB
     .prepare("SELECT AVG(closed_at - opened_at) AS avgMs FROM incidents WHERE closed_at IS NOT NULL AND closed_at > ?1")
     .bind(now - 7 * 86400000)
     .first<{ avgMs: number | null }>();
 
-  const degraded = openIncidents.length > 0 || unknown === rows.length || !heartbeat.ok;
+  const degraded = openIncidents.length > 0 || unknown === rows.length;
   return {
-    ok: openIncidents.length === 0 && heartbeat.ok,
+    ok: openIncidents.length === 0,
     degraded,
     // Grabber 同构字段
     generatedAt: new Date(now).toISOString(),
@@ -371,10 +334,9 @@ export async function snapshot(env: Env) {
       since: iso(i.opened_at),
       summary: i.summary ?? null,
     })),
-    heartbeat,
     metrics: { mttrHours: mttrRow?.avgMs != null ? Math.round((mttrRow.avgMs / 3600000) * 10) / 10 : null },
     // PayOncePDF 追加：发布台账 + 读取侧结果
     releases,
-    readSide: { staleTargets: readSide.staleTargets, opened: readSide.opened },
+    readSide: { opened: readSide.opened },
   };
 }

@@ -84,7 +84,7 @@ th{color:var(--dim);font-weight:600}
   <nav class="opsnav" id="opsnav">
     <a href="#ops-status" class="on">运行状态<span class="cnt" id="navInc" style="display:none">0</span></a>
     <a href="#ops-releases">发布台账</a>
-    <a href="#ops-probes">探测记录</a>
+    <a href="#ops-probes">自检记录</a>
     <a href="#ops-orders">订单与授权</a>
     <a href="#ops-events">审计日志</a>
     <span class="sp"></span>
@@ -92,8 +92,8 @@ th{color:var(--dim);font-weight:600}
   </nav>
 
   <div class="card" id="ops-status-note">
-    关于这份数据：看板覆盖 11 个目标——官网中英 12 页的代表性路径、R2 下载直链与 SHA256SUMS。自动探测在 GitHub Actions 上运行（每 6 小时一轮，scripts/probe_run.mjs），检测官网页面可达性、下载直链 HTTP 状态与文件体积对账、SUMS 哈希一致性，属于可用性代理指标。读取侧巡检（R2 绑定直查对象大小与台账比对）随每次看板访问触发，作为探测停摆时的兜底。PayOncePDF 不做客户端遥测，本页数据只来自上述两个来源。
-    <div class="meta">监控目标：<span id="scope-count">-</span> 个 · 探测每 6 小时一轮 · P1 事件触发企业微信推送（未配置时静默记录）</div>
+    关于这份数据：PayOncePDF 是纯本地应用，宿主是全托管 Cloudflare Pages + R2，没有会「每天变坏」的外部依赖（这点与视频下载类产品不同），因此本后台不跑定时探测。监控只剩两件真正有用的事：① 发版登记后的 R2 对账——head 直查对象存在性与体积一致性，防人工传错/传漏文件；② 发布台账与事件记录，供运维追溯。订单、授权表为支付与激活服务预留，上线后直接落数据。
+    <div class="meta">监控目标：<span id="scope-count">-</span> 个 · 打开本页即触发一次幂等自检 · P1 事件触发企业微信推送（未配置时静默记录）</div>
   </div>
 
   <div class="stats">
@@ -102,10 +102,6 @@ th{color:var(--dim);font-weight:600}
     <div class="stat"><b id="n-watch" style="color:var(--warn)">-</b><span>观察中</span></div>
     <div class="stat"><b id="n-bad" style="color:var(--bad)">-</b><span>异常</span></div>
   </div>
-
-  <div class="hb bad" id="freshness" style="display:none"></div>
-
-  <div class="hb" id="hb">心跳检查中…</div>
 
   <div class="acts" style="margin:0 0 16px">
     <button class="mini primary" id="recheckBtn">立即自检（R2 对账）</button>
@@ -144,7 +140,7 @@ th{color:var(--dim);font-weight:600}
   </details>
 
   <details open id="ops-probes">
-    <summary>探测记录（最近 50 条）</summary>
+    <summary>自检记录（最近 50 条）</summary>
     <div class="card" style="margin-top:8px">
       <div class="tblwrap"><table id="probes"><thead><tr>
         <th>时间</th><th>目标</th><th>结果</th><th>HTTP</th><th>实测/预期</th><th>来源</th><th>错误码 / 说明</th>
@@ -180,7 +176,7 @@ th{color:var(--dim);font-weight:600}
   </details>
 
   <footer>
-    页面每 60 秒重新拉取一次快照 · 探测每 6 小时产生一轮新数据 · P1 事件触发企业微信推送（幂等，不刷屏）
+    页面每 60 秒重新拉取一次快照 · 打开页面即触发 R2 对账 · P1 事件触发企业微信推送（幂等，不刷屏）
     <div style="margin-top:14px">联系我们：<a href="mailto:hello@payoncepdf.com" style="color:var(--pri)">hello@payoncepdf.com</a> · <a href="/help" style="color:var(--pri)">帮助页</a> · <a href="/download" style="color:var(--pri)">下载页</a></div>
   </footer>
 </div>

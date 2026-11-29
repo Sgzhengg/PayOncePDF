@@ -94,7 +94,7 @@
     }).catch(function(){ toast('网络错误'); });
   }
 
-  // ---------- 快照渲染（Grabber render 同构） ----------
+  // ---------- 快照渲染（Grabber render 同构，心跳/停摆兜底已精简） ----------
   function render(data) {
     document.getElementById('updated').textContent = '更新于 ' + ago(data.generatedAt);
     document.getElementById('n-total').textContent = data.sites.total;
@@ -102,30 +102,6 @@
     document.getElementById('n-watch').textContent = (data.sites.yellow || 0) + (data.sites.unknown || 0);
     document.getElementById('n-bad').textContent = data.sites.red;
     document.getElementById('scope-count').textContent = data.sites.total;
-
-    var fresh = document.getElementById('freshness');
-    if (data.heartbeat && data.heartbeat.ok === false) {
-      fresh.style.display = 'block';
-      var sh = data.heartbeat.staleHours;
-      fresh.textContent = 'P1 · 数据可能已过期：探测机心跳异常或长时间没有新探测，当前状态不可信。'
-        + (sh != null ? '最后心跳 ' + sh + ' 小时前。' : '尚未收到探测上报。')
-        + ' 读取侧巡检仍在兜底 R2 对账；请检查 GitHub Actions 的 ops-probe 是否失败或 secrets（PROBE_INGEST_URL / PROBE_TOKEN）尚未配置。';
-    } else {
-      fresh.style.display = 'none';
-      fresh.textContent = '';
-    }
-
-    var hb = document.getElementById('hb');
-    if (data.heartbeat && data.heartbeat.ok) {
-      hb.className = data.degraded ? 'hb bad' : 'hb';
-      hb.textContent = '探测机心跳正常 · 最后心跳 ' + ago(data.heartbeat.lastSeenAt)
-        + (data.degraded ? ' · 当前存在未关闭的 P1 事件' : '');
-    } else {
-      hb.className = 'hb bad';
-      hb.textContent = data.heartbeat && data.heartbeat.lastSeenAt
-        ? '探测机可能离线 · 最后心跳 ' + ago(data.heartbeat.lastSeenAt)
-        : '尚未收到探测上报 · 监控未生效';
-    }
 
     var inc = document.getElementById('incidents');
     inc.innerHTML = '';

@@ -1906,3 +1906,32 @@ npx tauri build --bundles nsis && npm run bundle:rename
 - 无头浏览器实测渲染：`updated=0 秒前`、心跳横幅「探测机心跳正常 · 最后心跳 25 分钟前」、统计 11/11/0/0、全部目标 11 卡、发布台账 2 行（v1.0.0 / v1.0.1）、探测记录 50 行、审计日志 1 行，控制台零异常。
 - 截图目检（首屏 + 整页）：`tests/out/ops-dashboard-v4.png`、`ops-dashboard-v4-full.png`，布局与 Grabber 一致，无错乱。
 - 门禁同步：`verify-cloudflare-site.mjs` 健康端点展示改为 Grabber 形状字段；`docs/OPS_BACKEND.md` 更新看板与心跳描述。
+
+## 46. 运维后台精简：移除定时探测与心跳兜底（2026-11-29）
+
+用户评估后指出：PayOncePDF 没有「每天会变坏」的外部依赖，探测机作用不大。该判断成立——
+Grabber 探测机盯的是随时会改版/封禁的第三方视频网站（探测是刚需）；PayOncePDF 的宿主是
+全托管 Cloudflare Pages + R2，静态站不会自己坏，当前又没有真实流量，6h 定时探测性价比≈0。
+同日按「精简」方案执行：
+
+### 46.1 移除
+
+- `.github/workflows/ops-probe.yml`（6h 定时探测 workflow）
+- `scripts/probe_run.mjs`、`scripts/probe-targets.json`（外部探测脚本与目标清单）
+- `site-cloudflare/functions/api/probe/ingest.ts`（探测上报端点）
+- `ops_core.ts`：STALE_PROBE 停摆兜底、heartbeat 心跳判定（12h 无心跳→degraded）整段移除；
+  `snapshot()` 去掉 `heartbeat` 字段，`readSideCheck()` 返回值去掉 `staleTargets`
+- 看板：freshness/心跳横幅删除；说明卡改为如实说明「为什么不跑定时探测」；「探测记录」更名「自检记录」（现只存读取侧 R2 对账结果）
+- Pages secret `PROBE_TOKEN` 已无代码引用（可留可删，文档注明）
+
+### 46.2 保留（有真实价值的部分）
+
+- 发版登记后的 R2 对账（「登记新版本 → 立即自检」）——防人工传错/传漏文件
+- 看板本体：发布台账、自检记录、事件开/关、订单与授权预留区、审计日志
+- D1 表结构不变，激活服务上线后直接落数据
+
+### 46.3 验证
+
+- `npm test` 81/81；esbuild 转译通过。
+- 部署后线上门禁全绿（21 路径 + /ops 401 + `/api/health` ok=true 目标=11 全绿）。
+- 文档同步：docs/OPS_BACKEND.md 重写（差异表新增「无定时探测」一行及将来恢复路径）、DEPLOYMENT.md 待办清零（GitHub secrets 不再需要）。

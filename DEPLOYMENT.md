@@ -263,7 +263,7 @@
 
 **仍然 NO-GO（未伪装完成）**：Gumroad 商品与结账、生产激活端点、生产 minisign、代码签名与公证、macOS 产物、真机双平台端到端，以及法务页里运营主体全称 / 数据留存期限的补充。
 
-**运维后台（2026-11-29 新增，已上线）**：`https://payoncepdf.com/ops`（Basic Auth，密码见 `E:\payoncepdf-keys\ops-password.txt`），参考 zhuazhua.video/ops：D1 `payoncepdf-ops`（uuid `6a05b936-…`）+ Pages Functions（`site-cloudflare/functions/`）+ 读取侧巡检（R2 对账 / STALE_PROBE 兜底）+ GitHub Actions 每 6h 外部探测（`ops-probe.yml`）。**待用户执行**：仓库 Actions secrets `PROBE_INGEST_URL` / `PROBE_TOKEN`（值见 `docs/OPS_BACKEND.md` 第三节；未配置前探测 workflow 显式失败，读取侧巡检不受影响）。激活服务上线后订单/授权数据直接落入已建好的 `orders / licenses / events` 表。
+**运维后台（2026-11-29 上线，同日精简）**：`https://payoncepdf.com/ops`（Basic Auth，密码见 `E:\payoncepdf-keys\ops-password.txt`），看板结构 1:1 对齐 zhuazhua.video/ops：D1 `payoncepdf-ops`（uuid `6a05b936-…`）+ Pages Functions（`site-cloudflare/functions/`）+ 发版登记后的 R2 对账。**精简说明**：定时外部探测与心跳/停摆兜底已移除（`ops-probe.yml` / `probe_run.mjs` / `/api/probe/ingest` 已删）——PayOncePDF 宿主是全托管 Cloudflare，无会每天变坏的外部依赖，定时探测在当前阶段价值趋近于零；GitHub Actions secrets 无需配置。激活服务上线后订单/授权数据直接落入已建好的 `orders / licenses / events` 表。
 
 **分发状态（2026-11-25 变更）**：用户明确选择「放真实安装包直链」，Windows 包已对外提供下载。**它仍无 Authenticode 签名**，Windows 会提示未知发布者，官网下载页/帮助页已如实披露，并给出 SHA-256 校验与邮件兜底。不要把「已可下载」说成「已签名」或「已公证」。
 

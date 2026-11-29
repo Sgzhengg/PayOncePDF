@@ -25,6 +25,6 @@ bucket_name = "payoncepdf-dl"
 # Pages Secrets（Dashboard 或 wrangler pages secret put 配置，写入后须重新部署）：
 #   OPS_PASSWORD    /ops 与 /api/ops/* 的 Basic Auth 密码（用户名固定 payoncepdf）；
 #                   未配置时中间件返回 503 fail-closed，看板不可用但静态站不受影响
-#   PROBE_TOKEN     探测机 POST /api/probe/ingest 的 Bearer
 #   ALERT_WEBHOOK   （可选）企业微信群机器人地址，P1 事件开/关时推送
+# （PROBE_TOKEN 已于 2026-11-29 精简移除：定时探测与 /api/probe/ingest 一并下线）
 # 自定义域名 payoncepdf.com 在 Cloudflare Dashboard 的 Pages 项目里绑定（已完成）。

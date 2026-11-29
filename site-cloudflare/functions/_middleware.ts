@@ -31,7 +31,7 @@ function unauthorized(): Response {
 
 export const onRequest: PagesFunction<EnvLike> = async (context) => {
   const url = new URL(context.request.url);
-  // 公开 API（/api/health、/api/status、/api/probe/*、未来的 /api/activate）需要跨域；
+  // 公开 API（/api/health、/api/status、未来的 /api/activate）需要跨域；
   // /api/ops/* 只由同源的 /ops 调用，不放宽 CORS，避免后台接口被任意网页跨域调用。
   const isPublicApi =
     url.pathname.startsWith("/api/") &&
