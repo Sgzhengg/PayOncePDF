@@ -11,7 +11,7 @@
 //!   且**绝不删除或改写用户文件**（本模块只读写自己的 trial/activation JSON）。
 //! - 除"首次激活"外无任何网络请求；无遥测。
 
-use crate::commands::LicenseState;
+use crate::commands::{LicenseState, MachineInfo};
 use crate::error::{AppError, AppResult};
 use base64::Engine;
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
@@ -194,6 +194,16 @@ fn load_activation(app: &AppHandle) -> Option<ActivationFile> {
     let path = app_data_dir(app).ok()?.join(ACTIVATION_FILE);
     let text = std::fs::read_to_string(path).ok()?;
     serde_json::from_str::<ActivationFile>(&text).ok()
+}
+
+/// 设备机器信息（机器码上报用，CONTRACT §3 `get_machine_info`）：
+/// SHA-256 机器指纹 + 本机已保存的激活码（未激活为 None）。
+/// 只读本地文件，不发网络请求；上报由前端在启动时按 24h 节流静默完成。
+pub fn machine_info(app: &AppHandle) -> MachineInfo {
+    MachineInfo {
+        fingerprint: fingerprint(),
+        code: load_activation(app).map(|a| a.key),
+    }
 }
 
 /// 公钥候选路径。公钥是随包资源 `keys/public.key`（base64 的原始 32 字节）。

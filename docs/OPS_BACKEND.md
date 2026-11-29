@@ -5,7 +5,8 @@
 > `.github/workflows/ops-probe.yml`、`/api/probe/ingest`）。原因：PayOncePDF 是纯本地应用，
 > 宿主是全托管 Cloudflare Pages + R2，没有会「每天变坏」的外部依赖（不同于视频下载类产品
 > 依赖随时会改版的第三方网站），当前阶段定时探测价值趋近于零；真正有用的是发版登记后的
-> R2 对账。不做客户端遥测（官网隐私政策承诺）。
+> R2 对账。不做客户端行为遥测（官网隐私政策承诺）；**设备机器码报到（2026-11-30 新增，
+> 见「六、设备机器码上报链路」）是运维必需的最少信息披露，已在隐私政策页同步更新**。
 
 ## 一、访问方式
 
@@ -58,8 +59,11 @@ Cloudflare Secrets（已写入 Pages 项目 `payoncepdf`）：`OPS_PASSWORD`、`
 ## 五、维护命令
 
 ```bash
-# D1 迁移（改了 migrations/*.sql 之后）
-cd site-cloudflare && npx wrangler d1 execute payoncepdf-ops --remote --file migrations/001_init.sql
+# D1 迁移（改了 migrations/*.sql 之后；必须用 grabber token，用户级 token 无 D1 权限）
+cd site-cloudflare && CLOUDFLARE_API_TOKEN=$(cat /e/grabber-keys/cloudflare-token.txt | tr -d '\r\n ') \
+  npx wrangler d1 migrations apply payoncepdf-ops --remote
+# 注意：002 曾被手工 execute 过、未登记 d1_migrations，wrangler 重放会报 duplicate column；
+# 已于 2026-11-30 补登记，之后正常用 migrations apply。
 
 # 部署（functions + 静态一起发）
 npm run site:deploy
@@ -67,3 +71,25 @@ npm run site:deploy
 # 全量验收（本地门禁 + 线上 21 路径 + /ops 401 + /api/health）
 node scripts/verify-cloudflare-site.mjs https://payoncepdf.com
 ```
+
+## 六、设备机器码上报链路（2026-11-30 新增）
+
+解决的问题：授权（licenses）只在激活签发后才落库，此前未激活设备在订单「设备」列
+一律显示「未激活」，运维无法把投诉用户的机器与订单对应起来。
+
+| 环节 | 实现 |
+|---|---|
+| 数据表 | `devices`（`migrations/003_devices.sql`）：machine（64hex 指纹，唯一）、order_id（可空）、platform / app_version、first_seen_at / last_seen_at、unbound_at（运维解绑标记） |
+| 桌面端上报 | Rust 新命令 `get_machine_info`（license.rs `machine_info()`：指纹 + 已存激活码，纯本地）；前端 `src/lib/device.ts checkinDevice()` 启动时静默 POST `/api/device/checkin`，**24h 节流**，激活码形如订单号（P+12hex）才随报绑定；失败静默不影响任何功能 |
+| 公开端点 | `POST /api/device/checkin`（`functions/api/device/checkin.ts`）：校验 64hex；订单存在才绑定（不存在不报错、防枚举）；只有「新设备 / 绑定变化」才写审计 `device_bind`，心跳只刷 last_seen；**平台/版本缺省时用 COALESCE 保留上次上报值** |
+| 看板展示 | 订单「设备（机器码）」列 = licenses（已激活）∪ devices（已报到未激活，「待激活」徽标 + 平台/版本/最近在线）；机器码悬停显示 64 位全码；新增统计卡（已报到设备 / 近 7 天在线 / 已绑定订单）；「未关联订单的设备」折叠表（试用用户排查用） |
+| 投诉反查 | 订单搜索框支持**按机器码反查订单**：orderQ 为 8-64 位纯 hex 时走 `substr(machine,1,n)=?` 前缀比较 |
+| 解绑 | `POST /api/ops/device-unbind`（machine + orderId，绑定不符返回 409）：devices 置 unbound_at + 连带吊销该机授权；审计 `ops_device_unbind` |
+
+**已知坑（D1）**：D1 对 LIKE/GLOB 模式长度有硬限制（实测 ~56 字符即报
+`LIKE or GLOB pattern too complex`），因此机器码搜索**不能用 `%` 长通配模式**，
+统一走 `substr` 前缀比较；orderQ 超过 40 字符时连 id/email 的 LIKE 列也跳过。
+
+隐私口径：上报只含指纹哈希 / 平台 / 版本 / 订单号，无文件内容与使用行为；
+`privacy.html`（第 2、3 节）、`help.html` FAQ、`CONTRACT.md` §3/§11.4、`README.md`
+已同步把「三类请求」改为「四类请求」。

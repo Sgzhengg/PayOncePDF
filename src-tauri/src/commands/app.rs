@@ -2,8 +2,8 @@
 //! 这些命令不是导出任务，不调用 `ensure_export_allowed()`。
 
 use crate::commands::{
-    ActivateRequest, AppInfo, CancelRequest, EmptyPayload, LicenseState, OpenFolderRequest,
-    SetLoggingRequest,
+    ActivateRequest, AppInfo, CancelRequest, EmptyPayload, LicenseState, MachineInfo,
+    OpenFolderRequest, SetLoggingRequest,
 };
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
@@ -40,6 +40,14 @@ pub fn activate_license(
     app: AppHandle,
 ) -> Result<LicenseState, AppError> {
     license::activate_license(&app, &payload.key)
+}
+
+/// 设备机器码上报（CONTRACT §3）：只读本机指纹与已存激活码，纯本地查询、不联网。
+/// 前端在启动时按 24h 节流静默 POST /api/device/checkin，运维据此把设备与订单对应起来。
+#[tauri::command]
+pub fn get_machine_info(payload: EmptyPayload, app: AppHandle) -> Result<MachineInfo, AppError> {
+    let _ = payload;
+    Ok(license::machine_info(&app))
 }
 
 /// 取消任务：置位对应 AtomicBool，任务在下一个检查点返回 E2003。

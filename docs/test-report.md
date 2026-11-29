@@ -1991,3 +1991,51 @@ Grabber 探测机盯的是随时会改版/封禁的第三方视频网站（探�
 
 - 「签发」当前生成交付文本（订单号 + 激活说明）供客服发给客户——PayOncePDF 的卡密即订单号；离线签发 license.json 依赖激活服务私钥，待生产激活端点上线后按 Grabber「离线签发授权」模式补。
 - orders/licenses 现为真实可操作状态：建单→交付订单号→（激活服务上线后）客户激活→设备列可见→换机解绑/重置，全链路无需再迁移。
+
+## 49. 设备机器码上报链路：订单 ↔ 设备映射闭环（2026-11-30）
+
+### 49.1 背景
+
+订单表「设备」列此前只显示 licenses（激活签发记录），而生产激活端点未上线，
+所有未激活设备一律显示「未激活」，运维无法把投诉用户的机器码与订单对应起来。
+
+### 49.2 实现
+
+- D1 迁移 003：`devices` 表（machine 唯一 / order_id 可空 / unbound_at 解绑标记）。
+- 公开端点 `POST /api/device/checkin`：64hex 校验（400）、订单存在才绑定（防枚举）、
+  绑定变化才写审计 `device_bind`、心跳 COALESCE 保留平台/版本。
+- 运维端点 `POST /api/ops/device-unbind`：解绑 + 连带吊销授权 + 审计；绑定不符 409。
+- 桌面端：Rust 新命令 `get_machine_info`（指纹 + 已存激活码，纯本地）；
+  `src/lib/device.ts` 启动静默上报（24h 节流、订单号形态激活码才绑定、失败静默）。
+- 看板：设备列显示机器码（待激活徽标 + 平台/版本/最近在线）、设备统计卡、
+  未关联订单设备折叠表、**按机器码反查订单**。
+
+### 49.3 测试证据（全部线上实测）
+
+| 用例 | 结果 |
+|---|---|
+| checkin 绑定已存在订单 | `{"ok":true,"bound":true}`，订单设备列出现 checkin 设备行 |
+| 重复心跳 | ok，不新增审计事件（events 仍 1 条 device_bind） |
+| 不存在的订单号 | ok 不绑定、保持原绑定（防枚举） |
+| machine 非 64hex | HTTP 400 |
+| GET 探活 | `{"ok":true,"endpoint":"device/checkin"}` |
+| 机器码反查订单（64 全码 / 16 前缀 / 订单号 / 邮箱） | 全部命中 P0757BB39254F |
+| 解绑订单号不符 | HTTP 409 |
+| 正确解绑 / 重复解绑 | 200 / unchanged；设备列清空、deviceStats.bound=0 |
+| 心跳缺省 version | COALESCE 修复后不再清空（发现并修复一个覆盖 bug） |
+| 看板截图 | tests/out/ops-orders-v7.png：待激活徽标 + mono 机器码 + windows·v1.0.1·在线 27 秒前 + 解绑 |
+
+### 49.4 过程中发现的坑
+
+- **D1 LIKE 模式长度硬限制**：`%`+64hex+`%`（66 字符）触发 `LIKE or GLOB pattern too complex`
+  （实测阈值 ~56 字符）。机器码搜索改用 `substr(machine,1,n)=?` 前缀比较；
+  orderQ>40 字符时跳过 id/email 的 LIKE 列。
+- 迁移 002 曾手工 execute 未登记 `d1_migrations`，导致 wrangler 重放报 duplicate column；
+  已补登记，后续统一走 `d1 migrations apply`。
+
+### 49.5 回归
+
+npm test 85/85（新增 tests/device-checkin.test.mjs 4 项：订单号形态判定、节流判定）、
+`cargo test` 105/105、`tsc --noEmit` 干净、site:verify 线上门禁全绿。
+隐私口径同步：privacy.html（四类请求 + 新增数据披露）、help.html FAQ、CONTRACT.md §3/§11.4、
+README.md；测试设备已解绑还原，生产库无虚假绑定数据。

@@ -169,6 +169,7 @@ card b, .card>b{font-size:14.5px}
     <div class="card" style="margin-top:8px">
       <div class="stats" id="ostats" style="margin-bottom:8px"></div>
       <div class="stats" id="lstats" style="margin-top:0"></div>
+      <div class="stats" id="dstats" style="margin-top:0"></div>
 
       <div class="card inset">
         <b>建单 / 发码</b>
@@ -204,13 +205,22 @@ card b, .card>b{font-size:14.5px}
           <option value="refunded">已退款</option>
           <option value="cancelled">已取消</option>
         </select>
-        <input id="orderQ" placeholder="搜索订单/邮箱/备注" style="min-width:220px">
+        <input id="orderQ" placeholder="搜索订单/邮箱/备注/机器码" style="min-width:220px">
         <span class="msg" id="orderCount"></span>
       </div>
       <div class="tblwrap"><table id="orders"><thead><tr>
-        <th>订单号</th><th>邮箱</th><th>套餐 / 用途</th><th>金额</th><th>状态</th><th>设备</th><th>创建</th><th>操作</th>
+        <th>订单号</th><th>邮箱</th><th>套餐 / 用途</th><th>金额</th><th>状态</th><th>设备（机器码）</th><th>创建</th><th>操作</th>
       </tr></thead><tbody></tbody></table></div>
+      <div class="msg" style="margin-top:8px">设备列显示机器码（SHA-256 前 16 位，悬停看全码）：「已激活」= 有签发授权；「待激活」= 客户端已报到机器码但尚未激活，附最近在线时间；「未解绑」行可单台解绑。搜索框可直接粘贴客户报来的机器码反查订单。</div>
       <div class="msg" style="margin-top:8px">正式收款订单不可删除，只能退款；测试 / 赠送 / 补偿 / 批发订单（非正式）可删除，删除会连带清除名下设备授权记录。「重置设备」吊销该单全部授权，客户需重新激活；「解绑」只吊销单台设备。</div>
+
+      <details id="ops-orphans" style="margin-top:12px">
+        <summary class="msg">未关联订单的设备（已安装、尚未填订单号）· <span id="orphanCount">0</span> 台</summary>
+        <div class="tblwrap" style="margin-top:8px"><table id="orphans"><thead><tr>
+          <th>机器码</th><th>平台</th><th>版本</th><th>首次报到</th><th>最近在线</th>
+        </tr></thead><tbody></tbody></table></div>
+        <div class="msg" style="margin-top:6px">客户凭订单号激活后设备会自动出现在对应订单的「设备」列；此表用于试用用户报故障时按机器码定位版本与平台。</div>
+      </details>
     </div>
   </details>
 

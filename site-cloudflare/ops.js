@@ -12,8 +12,7 @@
     setTimeout(function(){ t.classList.remove('show'); }, 2200);
   }
   function ago(iso) {
-    if (!iso) return '—';
-    var t = Date.parse(iso);
+    var t = typeof iso === 'number' ? iso : (iso ? Date.parse(iso) : 0);
     if (!t) return '—';
     var s = Math.max(0, Math.floor((Date.now() - t) / 1000));
     if (s < 60) return s + ' 秒前';
@@ -303,14 +302,24 @@
     var tb = document.querySelector('#orders tbody');
     tb.innerHTML = (orders || []).map(function(o){
       var planCell = esc(o.plan || '—') + '<br><span class="msg">' + esc(o.note || '—') + (o.formal === 0 ? '（非正式）' : '') + '</span>';
-      // 设备列：该订单名下的设备授权（Grabber devCell 同构）
+      // 设备列：机器码明细（Grabber devCell 同构，扩展「已报到未激活」设备）。
+      // 每行：状态徽标 + 机器码（悬停看 64 位全码）+ checkin 设备附平台/版本/最近在线。
       var devCell = (o.devices || []).length
-        ? o.devices.map(function(l){
-            var m = '<span class="mono">' + esc(l.machine_hint) + '</span>';
-            if (l.revoked_at) return '<div class="devrow msg" style="text-decoration:line-through">' + m + '（已解绑）</div>';
-            return '<div class="devrow">' + m + ' <button class="mini" data-unbind="' + esc(l.id) + '">解绑</button></div>';
+        ? o.devices.map(function(d){
+            var m = '<span class="mono" title="' + esc(d.machine) + '">' + esc(d.machine_hint) + '</span>';
+            if (d.kind === 'license' && d.revoked_at) {
+              return '<div class="devrow msg" style="text-decoration:line-through">' + m + '（已解绑）</div>';
+            }
+            var pill = d.kind === 'license'
+              ? '<span class="pill paid">已激活</span>'
+              : '<span class="pill pending">待激活</span>';
+            var meta = d.kind === 'checkin'
+              ? ' <span class="msg">' + esc(d.platform || '?') + (d.app_version ? ' · v' + esc(d.app_version) : '') + ' · 在线 ' + ago(d.last_seen_at) + '</span>'
+              : '';
+            var unbind = '<button class="mini" data-unbind="' + esc(d.kind === 'license' ? d.id : d.machine) + '" data-kind="' + d.kind + '" data-order="' + esc(o.id) + '">解绑</button>';
+            return '<div class="devrow">' + pill + ' ' + m + meta + ' ' + unbind + '</div>';
           }).join('')
-        : '<span class="msg">未激活</span>';
+        : '<span class="msg">暂无设备上报</span>';
       // 操作列（Grabber 同构）：paid → 签发/重置设备/退款；否则 → 标记已付；非正式 → 删除
       var actions = o.status === 'paid'
         ? '<button class="mini" data-act="issue" data-id="' + esc(o.id) + '">签发</button> ' +
@@ -326,15 +335,23 @@
         '<td>' + devCell + '</td><td>' + fmtDate(o.created_at) + '</td><td>' + actions + '</td></tr>';
     }).join('') || '<tr><td colspan="8" class="msg">暂无订单——建一张测试单试试上方「建单 / 发码」</td></tr>';
 
-    // 设备解绑（单台）：吊销该授权记录
+    // 设备解绑（单台）：license → 吊销授权记录；checkin → 清除报到绑定（连带吊销授权）
     tb.querySelectorAll('button[data-unbind]').forEach(function(b){
       b.onclick = function(){
         if (!confirm('确认解绑该设备？解绑后需在该机器重新激活。')) return;
-        fetch('/api/ops/license-toggle', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ id: b.getAttribute('data-unbind'), revoke: true }),
-        }).then(function(r){ return r.json(); }).then(function(d){
+        var kind = b.getAttribute('data-kind');
+        var req = kind === 'license'
+          ? fetch('/api/ops/license-toggle', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ id: b.getAttribute('data-unbind'), revoke: true }),
+            })
+          : fetch('/api/ops/device-unbind', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ machine: b.getAttribute('data-unbind'), orderId: b.getAttribute('data-order') }),
+            });
+        req.then(function(r){ return r.json(); }).then(function(d){
           toast(d.ok ? '设备已解绑' : '失败：' + (d.error || '未知错误'));
           loadOpsData();
         }).catch(function(){ toast('网络错误'); });
@@ -366,6 +383,21 @@
     });
   }
 
+  // 设备报到统计 + 未关联订单设备表（试用 / 未填订单号的安装设备）
+  function renderOrphans(rows, dstats) {
+    document.getElementById('dstats').innerHTML =
+      statCard('已报到设备', dstats.total ?? 0) +
+      statCard('近 7 天在线', dstats.online7d ?? 0, 'var(--ok)') +
+      statCard('已绑定订单', dstats.bound ?? 0);
+    document.getElementById('orphanCount').textContent = (rows || []).length;
+    var tb = document.querySelector('#orphans tbody');
+    tb.innerHTML = (rows || []).map(function(d){
+      return '<tr><td class="mono" title="' + esc(d.machine) + '">' + esc(d.machine_hint) + '</td>' +
+        '<td>' + esc(d.platform || '—') + '</td><td>' + esc(d.app_version || '—') + '</td>' +
+        '<td>' + fmtDate(d.first_seen_at) + '</td><td>' + fmtDate(d.last_seen_at) + '</td></tr>';
+    }).join('') || '<tr><td colspan="5" class="msg">暂无 —— 设备在应用内填了订单号后就会出现在对应订单的「设备」列</td></tr>';
+  }
+
   var EV_KINDS = {
     ops_recheck: '立即自检',
     ops_snooze: '标记处理',
@@ -376,6 +408,8 @@
     ops_order_reset: '重置设备',
     ops_order_delete: '删除订单',
     ops_license_toggle: '激活码吊销/恢复',
+    ops_device_unbind: '设备解绑',
+    device_bind: '设备报到/绑定',
     incident_open: '事件开启',
     incident_close: '事件关闭',
   };
@@ -435,6 +469,7 @@
         renderReleases(d.releases);
         renderProbes(d.probeRuns);
         renderOrders(d.orders, d.ordersStats || {}, d.ordersTotal, d.licenseStats || {});
+        renderOrphans(d.orphanDevices || [], d.deviceStats || {});
         renderEvents(d);
       })
       .catch(function(){ /* 静默：监控区不受影响 */ });

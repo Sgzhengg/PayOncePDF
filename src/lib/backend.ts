@@ -75,6 +75,7 @@ export const COMMANDS = {
   cancel: "cancel_job",
   getLicense: "get_license_state",
   activateLicense: "activate_license",
+  getMachineInfo: "get_machine_info",
   setLogging: "set_logging",
   openOutputFolder: "open_output_folder",
 } as const;
@@ -347,6 +348,17 @@ export async function activateLicense(key: string): Promise<LicenseState> {
     return { ...mockLicenseState };
   }
   return tauriInvoke<LicenseState>(COMMANDS.activateLicense, { key });
+}
+
+/** 设备机器信息（机器码上报用）：指纹 + 已存激活码。预览模式返回 null（不伪造）。 */
+export interface MachineInfo {
+  fingerprint: string;
+  code?: string;
+}
+
+export async function getMachineInfo(): Promise<MachineInfo | null> {
+  if (!IS_TAURI) return null;
+  return tauriInvoke<MachineInfo>(COMMANDS.getMachineInfo, {});
 }
 
 export async function setLogging(enabled: boolean): Promise<void> {

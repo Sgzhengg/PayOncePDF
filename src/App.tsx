@@ -52,6 +52,7 @@ import {
   subscribeProgress,
 } from "./lib/backend";
 import { describeErrorDetail, normalizeError } from "./lib/errors";
+import { checkinDevice } from "./lib/device";
 import { ALL_TOOLS, createDefaultParams } from "./lib/params";
 import type { FileItem, InputItem, ParamsState } from "./lib/params";
 import { PdfPreview } from "./components/PdfPreview";
@@ -902,6 +903,9 @@ export default function App() {
         if (result) setUpdateNotice(result);
       })
       .catch(() => {});
+    // 设备机器码报到（24h 节流静默上报，失败不影响任何功能）：
+    // 运维后台凭机器码把设备与订单对应起来，用于处理退款 / 解绑 / 故障投诉。
+    void checkinDevice(appInfo.platform, appInfo.version).catch(() => {});
   }, [appInfo]);
 
   useEffect(() => {

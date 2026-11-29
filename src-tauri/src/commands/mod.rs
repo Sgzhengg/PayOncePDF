@@ -462,3 +462,14 @@ pub struct LicenseState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key_hint: Option<String>,
 }
+
+/// `get_machine_info` 返回体：设备机器码上报用的最小信息。
+/// fingerprint 是 SHA-256 机器指纹（不可逆）；code 是本机已保存的激活码
+/// （未激活为 None）——上报后服务端据此把设备与订单绑定，便于运维处理投诉。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MachineInfo {
+    pub fingerprint: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+}

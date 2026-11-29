@@ -66,6 +66,7 @@
 | `cancel_job` | `{ jobId }` → `null` | §16 取消 |
 | `get_license_state` | `{}` → `LicenseState` | F8 |
 | `activate_license` | `{ key }` → `LicenseState` | F8 |
+| `get_machine_info` | `{}` → `MachineInfo { fingerprint, code? }` | 设备机器码上报的数据源：只读本机指纹与已存激活码，**纯本地查询、不联网**；前端在启动时按 24h 节流静默 POST `/api/device/checkin`（隐私口径见 §11.4，四类请求） |
 | `set_logging` | `{ enabled }` → `null` | §6.3 |
 | `open_output_folder` | `{ path }` → `null` | §16 打开输出文件夹 |
 | ~~F9 命令~~ | **不走 Rust 命令**：`checkUpdate()` / `installUpdate()` / `setUpdateEnabled()` 在 `src/lib/backend.ts` 直接调用 `@tauri-apps/plugin-updater`（capability 已含 `updater:default`），开关持久化在 localStorage | F9 检查更新可关闭、签名校验、失败保留旧版本 |
@@ -201,7 +202,7 @@ src-tauri/src/
 ## 9. 工程红线
 
 1. 组件许可：只用 PDFium(BSD-3) / qpdf(Apache-2.0) / Tesseract(Apache-2.0) / lopdf / image(MIT|Apache-2.0)。禁止 MuPDF / Ghostscript。
-2. 全程本地：**任何文件处理功能都不联网，文件与文件名永不上传**；运行时网络请求只有三类且可枚举、可抓包验证（见 §11.4）：一次性激活、可选更新检查、用户主动安装 OCR 语言包。不收集邮箱；不做遥测；日志默认关闭。**禁止再写「零网络请求」这类绝对表述**。
+2. 全程本地：**任何文件处理功能都不联网，文件与文件名永不上传**；运行时网络请求只有四类且可枚举、可抓包验证（见 §11.4）：设备机器码报到（启动静默、24h 节流、只发指纹哈希/平台/版本/订单号）、一次性激活、可选更新检查、用户主动安装 OCR 语言包。不收集邮箱；不做遥测；日志默认关闭。**禁止再写「零网络请求」这类绝对表述**。
 3. 三个平台目标：`x86_64-pc-windows-msvc`、`aarch64-apple-darwin`、`x86_64-apple-darwin`；macOS 合成 universal binary。
 4. 失败不损坏原文件；任何写操作先写临时文件再原子替换。
 
@@ -356,7 +357,7 @@ export interface OcrLanguageInfo { code: string; label: string; installed: boole
 2. URL 只含**语言代码**，不含文件名、路径、机器指纹或任何用户数据；请求头 UA 固定为 `PayOnce/1.0 (local OCR language pack installer)`；
 3. 下载的是公开静态字典，**不调用云端处理或 AI 接口**；识别全程在本机。白名单校验语言代码、小于 50 KB 的响应丢弃、先写 `.tmp` 再替换（Windows 覆盖前先删除目标）。
 
-**对外正确承诺**：「文件内容永不上传，文件与文件名都不发；所有网络请求可枚举且可抓包验证」。运行时请求共三类：一次性激活、可选更新检查、用户主动的语言包下载。**任何文件处理功能都不联网。** 与 PDFgear 的 AI 把 PDF 内容发往 Azure OpenAI 有本质区别。
+**对外正确承诺**：「文件内容永不上传，文件与文件名都不发；所有网络请求可枚举且可抓包验证」。运行时请求共四类：设备机器码报到（启动静默、24h 节流、只提交设备指纹 SHA-256 哈希 / 平台 / 应用版本 / 用户填写的订单号，官网隐私政策已披露）、一次性激活、可选更新检查、用户主动的语言包下载。**任何文件处理功能都不联网。** 与 PDFgear 的 AI 把 PDF 内容发往 Azure OpenAI 有本质区别。
 
 ### 11.5 验证状态
 
