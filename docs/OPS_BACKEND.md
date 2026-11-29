@@ -21,8 +21,10 @@
 | 看板鉴权 | Basic Auth，用户名 `payoncepdf`，密码 `OPS_PASSWORD`；未配置时 503 fail-closed | `site-cloudflare/functions/_middleware.ts` |
 | 健康快照 | `GET /api/health`（`/api/status` 同内容）：数据形状对齐 Grabber——`sites / sitesDetail / incidents / metrics`；读取时自动补跑一次幂等 R2 对账 | `functions/api/health.ts`、`api/_lib/ops_core.ts` |
 | R2 对账（核心价值） | 每次快照用 R2 绑定 head 最新 release 的对象，大小与台账不一致立即开 P1；发版登记后必跑 | `ops_core.ts readSideCheck()` |
-| 看板 | `/ops`：**结构与样式 1:1 对齐 Grabber `site/ops.html`**（深色、sticky 锚点导航、说明卡、四数字统计、目标卡带「立即自检 / 标记处理 2h」、事件卡带「关闭事件」、60s 自动刷新、toast）；外加发布台账（含登记新版本表单）/ 自检记录 / 订单与授权（预留）/ 审计日志四张表。因站点 CSP `script-src 'self'`，脚本外置 `ops.js`（Grabber 是内联，逻辑同构） | `site-cloudflare/ops.html` + `ops.js` |
-| 一键操作 | `POST /api/ops/recheck`（立即自检）、`snooze`（静音 2h）、`resolve`（手动关事件）、`release`（登记新版本） | `functions/api/ops/*` |
+| 看板 | `/ops`：**结构与样式 1:1 对齐 Grabber `site/ops.html` 及 zhuazhua.video/ops 线上版**（深色、sticky 锚点导航、说明卡、四数字统计、目标卡带「立即自检 / 标记处理 2h」、事件卡带「关闭事件」、60s 自动刷新、toast）；标题右侧显示当前版本徽标（最新登记版本）。外加发布台账（含登记新版本表单）/ 自检记录 / 订单与授权 / 审计日志四张表。因站点 CSP `script-src 'self'`，脚本外置 `ops.js`（Grabber 是内联，逻辑同构） | `site-cloudflare/ops.html` + `ops.js` |
+| 订单与授权区 | 对齐 Grabber 订单区：订单统计卡（总数/已支付/已退款/今日新增/总收入 USD）+ 激活码统计卡（总数/有效/已吊销）；订单支持服务端搜索（订单号/邮箱/渠道单号）与状态筛选；已支付订单可「标记退款」（Gumroad 后台退款后的手工同步）、退款/取消订单可「恢复已支付」；激活码可「吊销/恢复」（吊销后激活服务校验拒绝）。表为空属预期（支付/激活服务未上线），结构与操作已就绪 | `ops.js`、`functions/api/ops/data.ts`、`order-status.ts`、`license-toggle.ts` |
+| 审计日志 | 服务端筛选（类型下拉 + 文本搜索）与分页（30/100/200 条每页，上一页/下一页），列含时间/类型/对象/说明/IP。审计行来自真实运维操作（自检/关事件/登记版本/订单调整/吊销） | `ops.js`、`functions/api/ops/data.ts` |
+| 一键操作 | `POST /api/ops/recheck`（立即自检）、`snooze`（静音 2h）、`resolve`（手动关事件）、`release`（登记新版本）、`order-status`（人工调整订单状态）、`license-toggle`（吊销/恢复激活码）；后两者已实测 401/400/404 校验 | `functions/api/ops/*` |
 | 告警推送 | `ALERT_WEBHOOK`（可选，企业微信群机器人）；事件开/关时推送 | `ops_core.ts notify()` |
 
 Cloudflare Secrets（已写入 Pages 项目 `payoncepdf`）：`OPS_PASSWORD`、`PROBE_TOKEN`（后者已

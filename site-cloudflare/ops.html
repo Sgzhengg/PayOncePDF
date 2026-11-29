@@ -72,12 +72,20 @@ th{color:var(--dim);font-weight:600}
 /* 登记表单 */
 .formrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
 .formrow label{color:var(--dim);font-size:13px;flex:none}
+/* 订单/授权状态徽标（对齐 Grabber：paid 绿、pending 黄、refunded/cancelled 红） */
+.pill.paid{background:rgba(74,222,128,.15);color:var(--ok)}
+.pill.pending{background:rgba(255,182,72,.15);color:var(--warn)}
+.pill.refunded,.pill.cancelled,.pill.revoked{background:rgba(248,113,113,.15);color:var(--bad)}
+/* 版本徽标 / 分页 */
+.verbadge{display:inline-block;margin-left:10px;padding:2px 10px;border-radius:99px;border:1px solid var(--line);color:var(--dim);font-size:12.5px;vertical-align:middle}
+.pager{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.subhead{color:var(--dim);font-size:13px;font-weight:600;margin:14px 0 0;letter-spacing:.03em}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1>PayOncePDF 运维</h1>
+    <h1>PayOncePDF 运维<span class="verbadge" id="verBadge" style="display:none"></span></h1>
     <span class="updated" id="updated">加载中…</span>
   </header>
 
@@ -151,14 +159,29 @@ th{color:var(--dim);font-weight:600}
   <details open id="ops-orders">
     <summary>订单与授权</summary>
     <div class="card" style="margin-top:8px">
-      <div class="stats" id="astats"></div>
+      <div class="subhead">订单</div>
+      <div class="stats" id="ostats" style="margin-bottom:0"></div>
+      <div class="acts" style="margin-top:10px">
+        <input id="orderQ" placeholder="搜订单号 / 邮箱 / 渠道单号" style="min-width:220px">
+        <select id="orderStatus">
+          <option value="">全部状态</option>
+          <option value="paid">已支付</option>
+          <option value="pending">待支付</option>
+          <option value="refunded">已退款</option>
+          <option value="cancelled">已取消</option>
+        </select>
+        <button class="mini" id="orderFilterBtn">筛选</button>
+        <span class="msg" id="orderCount"></span>
+      </div>
       <div class="tblwrap"><table id="orders"><thead><tr>
-        <th>订单号</th><th>渠道</th><th>邮箱</th><th>状态</th><th>金额</th><th>席位</th><th>创建</th><th>支付</th>
+        <th>订单号</th><th>渠道</th><th>邮箱</th><th>套餐</th><th>状态</th><th>金额</th><th>席位</th><th>创建</th><th>支付</th><th>操作</th>
       </tr></thead><tbody></tbody></table></div>
+      <div class="subhead">激活码</div>
+      <div class="stats" id="lstats" style="margin-bottom:0"></div>
       <div class="tblwrap"><table id="licenses"><thead><tr>
-        <th>授权 ID</th><th>订单</th><th>设备指纹（前 8 位）</th><th>版本</th><th>签发</th><th>状态</th>
+        <th>授权 ID</th><th>订单</th><th>设备指纹（前 8 位）</th><th>版本</th><th>签发</th><th>状态</th><th>操作</th>
       </tr></thead><tbody></tbody></table></div>
-      <div class="msg" style="margin-top:8px">支付与激活服务尚未上线（docs/activation-service-plan.md）；两张表为空属预期，服务接入后数据直接落库，无需再迁移。</div>
+      <div class="msg" style="margin-top:8px">支付与激活服务尚未上线（docs/activation-service-plan.md）；表为空属预期，服务接入后数据直接落库，无需再迁移。「标记退款」用于 Gumroad 后台退款后的手工同步；「吊销」后的激活码在激活服务校验时会被拒绝。</div>
     </div>
   </details>
 
@@ -167,11 +190,17 @@ th{color:var(--dim);font-weight:600}
     <div class="card" style="margin-top:8px">
       <div class="acts">
         <select id="evKind"><option value="">全部类型</option></select>
-        <input id="evQ" placeholder="搜对象/说明">
+        <input id="evQ" placeholder="搜对象 / 说明">
+        <select id="evLimit"><option value="30">30 条 / 页</option><option value="100">100 条 / 页</option><option value="200">200 条 / 页</option></select>
       </div>
       <div class="tblwrap"><table id="events"><thead><tr>
-        <th>时间</th><th>类型</th><th>对象</th><th>说明</th>
+        <th>时间</th><th>类型</th><th>对象</th><th>说明</th><th>IP</th>
       </tr></thead><tbody></tbody></table></div>
+      <div class="pager">
+        <button class="mini" id="evPrev">上一页</button>
+        <button class="mini" id="evNext">下一页</button>
+        <span class="msg" id="evPageInfo"></span>
+      </div>
     </div>
   </details>
 

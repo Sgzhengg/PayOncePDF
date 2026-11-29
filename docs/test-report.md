@@ -1935,3 +1935,31 @@ Grabber 探测机盯的是随时会改版/封禁的第三方视频网站（探�
 - `npm test` 81/81；esbuild 转译通过。
 - 部署后线上门禁全绿（21 路径 + /ops 401 + `/api/health` ok=true 目标=11 全绿）。
 - 文档同步：docs/OPS_BACKEND.md 重写（差异表新增「无定时探测」一行及将来恢复路径）、DEPLOYMENT.md 待办清零（GitHub secrets 不再需要）。
+
+## 47. 运维看板优化：补齐 Grabber 线上版（zhuazhua.video/ops）的差异（2026-11-29）
+
+用户发来 zhuazhua.video/ops 线上截图，要求继续优化 payoncepdf.com/ops。对照截图逐块补齐：
+
+### 47.1 改动
+
+| 截图里的能力 | PayOncePDF 落地 |
+| --- | --- |
+| 标题右侧版本信息 | 标题旁版本徽标「当前版本 v1.0.1」（取发布台账最新登记版本） |
+| 订单区统计卡（两行） | 「订单」5 张卡（总数/已支付/已退款/今日新增/总收入 USD）+「激活码」3 张卡（总数/有效/已吊销），`ordersStats` 扩展 today / revenue_cents，新增 `licenseStats` |
+| 订单搜索与状态筛选 | 搜索框（订单号/邮箱/渠道单号 LIKE）+ 状态下拉，服务端过滤（`orderQ` / `orderStatus`），实时防抖 + 共 N 条提示 |
+| 订单状态彩色徽标与操作 | paid 绿 / pending 黄 / refunded·cancelled 红；已支付订单「标记退款」（Gumroad 退款后手工同步）、退款/取消订单「恢复已支付」→ 新端点 `POST /api/ops/order-status`（白名单四状态 + 审计日志） |
+| 激活码拉黑/解封 | 「吊销 / 恢复」→ 新端点 `POST /api/ops/license-toggle`（revoked_at 翻转 + 审计日志）；表为空属预期，操作链路已就绪 |
+| 审计日志分页 | 类型下拉 + 文本搜索 + 条数选择（30/100/200）+ 上一页/下一页，服务端 `evKind/evQ/evLimit/evOffset` 与总数返回；新增 IP 列（此前 events 未透出 ip） |
+
+### 47.2 验证
+
+- `npm test` 81/81；esbuild 转译三个改动端点通过；`node --check ops.js` 通过。
+- 部署后线上门禁全绿（21 路径 + /ops 401 + /api/health 全绿）。
+- 新端点实测：无凭据 401、非法状态 400、不存在订单 404、真实 recheck 200 且 R2 对账 2/2 通过并写入一条审计事件。
+- 无头浏览器实测渲染：版本徽标、订单 5 卡 + 激活码 3 卡、订单 10 列 / 激活码 7 列 / 审计 5 列表头、分页「共 1 条 · 第 1–1 条」且翻页按钮正确禁用，控制台零异常。
+- 截图目检：`tests/out/ops-dashboard-v5-full.png`（整页）、`ops-orders-v5.png`、`ops-events-v5.png`（特写）。
+
+### 47.3 说明
+
+- 「审计日志 1 行」的旧读数其实是空态占位行（`暂无记录`），events 表此前一直为空——审计行只在真实运维操作后产生，本次 recheck 实测产生了第一条真实记录。
+- 订单/授权操作端点当前无真实数据可操作，但鉴权、校验、审计写库链路已实测；激活服务上线后看板操作即插即用。

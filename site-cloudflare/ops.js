@@ -263,33 +263,94 @@
       return '<tr><td>' + fmtDate(p.started_at) + '</td><td class="mono">' + esc(p.target) + '</td><td>' + okCell + '</td>' +
         '<td>' + (p.http_code ?? '—') + '</td><td>' + size + '</td><td>' + esc(p.source) + '</td>' +
         '<td>' + esc(p.error_code || '') + (p.error_code && p.detail ? ' · ' : '') + esc(p.detail || '') + '</td></tr>';
-    }).join('') || '<tr><td colspan="7" class="msg">暂无探测记录</td></tr>';
+    }).join('') || '<tr><td colspan="7" class="msg">暂无自检记录</td></tr>';
   }
-  function renderOrders(orders, stats) {
-    var astats = document.getElementById('astats');
-    astats.innerHTML = [
-      ['订单总数', stats.total], ['已支付', stats.paid], ['已退款', stats.refunded], ['有效授权', '—'],
-    ].map(function(x){ return '<div class="stat"><b>' + esc(x[1]) + '</b><span>' + esc(x[0]) + '</span></div>'; }).join('');
+
+  function statCard(label, value, color) {
+    return '<div class="stat"><b' + (color ? ' style="color:' + color + '"' : '') + '>' + esc(value) + '</b><span>' + esc(label) + '</span></div>';
+  }
+  function money(cents, currency) {
+    if (cents == null) return '—';
+    return '$' + (cents / 100).toFixed(2);
+  }
+  // 订单/授权操作（对齐 Grabber 后台的退款标记与拉黑/解封）
+  function postOps(url, body, okMsg) {
+    fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then(function(r){
+      return r.json().catch(function(){ return {}; }).then(function(d){ return { ok: r.ok, status: r.status, d: d }; });
+    }).then(function(res){
+      if (!res.ok) { toast('失败：' + ((res.d && res.d.error) || ('HTTP ' + res.status))); return; }
+      toast(okMsg);
+      loadOpsData();
+    }).catch(function(){ toast('网络错误'); });
+  }
+  function renderOrders(orders, stats, total) {
+    document.getElementById('ostats').innerHTML =
+      statCard('订单总数', stats.total ?? 0) +
+      statCard('已支付', stats.paid ?? 0, 'var(--ok)') +
+      statCard('已退款', stats.refunded ?? 0, 'var(--bad)') +
+      statCard('今日新增', stats.today ?? 0) +
+      statCard('总收入（USD）', money(stats.revenueCents));
+    document.getElementById('orderCount').textContent = total != null ? '共 ' + total + ' 条' : '';
     var tb = document.querySelector('#orders tbody');
     tb.innerHTML = (orders || []).map(function(o){
+      var stPill = '<span class="pill ' + esc(o.status) + '">' + esc(o.status) + '</span>';
+      var actions = '';
+      if (o.status === 'paid') {
+        actions = '<button class="mini" data-act="refund" data-id="' + esc(o.id) + '">标记退款</button>';
+      } else if (o.status === 'refunded' || o.status === 'cancelled') {
+        actions = '<button class="mini" data-act="repaid" data-id="' + esc(o.id) + '">恢复已支付</button>';
+      } else {
+        actions = '<span class="msg">—</span>';
+      }
       return '<tr><td class="mono">' + esc(o.id) + '</td><td>' + esc(o.provider) + '</td><td>' + esc(o.email || '—') + '</td>' +
-        '<td><span class="pill ' + esc(o.status) + '">' + esc(o.status) + '</span></td>' +
-        '<td>' + (o.amount_cents != null ? (o.amount_cents / 100).toFixed(2) + ' ' + esc(o.currency || 'USD') : '—') + '</td>' +
-        '<td>' + (o.seats ?? '—') + '</td><td>' + fmtDate(o.created_at) + '</td><td>' + fmtDate(o.paid_at) + '</td></tr>';
-    }).join('') || '<tr><td colspan="8" class="msg">暂无——支付服务尚未上线</td></tr>';
+        '<td>' + esc(o.plan || '—') + '</td>' +
+        '<td>' + stPill + '</td>' +
+        '<td>' + (o.amount_cents != null ? '$' + (o.amount_cents / 100).toFixed(2) + ' ' + esc(o.currency || 'USD') : '—') + '</td>' +
+        '<td>' + (o.seats ?? '—') + '</td><td>' + fmtDate(o.created_at) + '</td><td>' + fmtDate(o.paid_at) + '</td>' +
+        '<td>' + actions + '</td></tr>';
+    }).join('') || '<tr><td colspan="10" class="msg">暂无——支付服务尚未上线</td></tr>';
+    tb.querySelectorAll('button[data-act]').forEach(function(b){
+      var id = b.getAttribute('data-id');
+      b.onclick = function(){
+        if (b.getAttribute('data-act') === 'refund') {
+          if (!confirm('确认将订单 ' + id + ' 标记为已退款？请先在 Gumroad 后台完成实际退款。')) return;
+          postOps('/api/ops/order-status', { id: id, status: 'refunded' }, '订单 ' + id + ' 已标记退款');
+        } else {
+          if (!confirm('确认将订单 ' + id + ' 恢复为已支付状态？')) return;
+          postOps('/api/ops/order-status', { id: id, status: 'paid' }, '订单 ' + id + ' 已恢复已支付');
+        }
+      };
+    });
   }
-  function renderLicenses(lics, active) {
-    var astats = document.getElementById('astats');
-    if (astats.children.length >= 4) {
-      astats.children[3].querySelector('b').textContent = active != null ? active : '—';
-    }
+  function renderLicenses(lics, lstats) {
+    document.getElementById('lstats').innerHTML =
+      statCard('激活码总数', lstats.total ?? 0) +
+      statCard('有效', lstats.active ?? 0, 'var(--ok)') +
+      statCard('已吊销', lstats.revoked ?? 0, 'var(--bad)');
     var tb = document.querySelector('#licenses tbody');
     tb.innerHTML = (lics || []).map(function(l){
-      var st = l.revoked_at ? '<span class="pill refunded">已撤销</span>' : '<span class="pill paid">有效</span>';
+      var st = l.revoked_at
+        ? '<span class="pill revoked">已吊销</span>'
+        : '<span class="pill paid">有效</span>';
+      var actBtn = l.revoked_at
+        ? '<button class="mini" data-lic="' + esc(l.id) + '" data-revoke="0">恢复</button>'
+        : '<button class="mini" data-lic="' + esc(l.id) + '" data-revoke="1">吊销</button>';
       return '<tr><td class="mono">' + esc(l.id) + '</td><td class="mono">' + esc(l.order_id) + '</td>' +
         '<td class="mono">' + esc(l.machine_hint || '—') + '</td><td>' + esc(l.edition || '—') + '</td>' +
-        '<td>' + fmtDate(l.created_at) + '</td><td>' + st + '</td></tr>';
-    }).join('') || '<tr><td colspan="6" class="msg">暂无——激活服务尚未上线</td></tr>';
+        '<td>' + fmtDate(l.created_at) + '</td><td>' + st + '</td><td>' + actBtn + '</td></tr>';
+    }).join('') || '<tr><td colspan="7" class="msg">暂无——激活服务尚未上线</td></tr>';
+    tb.querySelectorAll('button[data-lic]').forEach(function(b){
+      var id = b.getAttribute('data-lic');
+      var revoke = b.getAttribute('data-revoke') === '1';
+      b.onclick = function(){
+        if (revoke && !confirm('确认吊销激活码 ' + id + '？吊销后该码无法再激活（已激活设备在下次校验时失效）。')) return;
+        postOps('/api/ops/license-toggle', { id: id, revoke: revoke }, revoke ? '激活码 ' + id + ' 已吊销' : '激活码 ' + id + ' 已恢复');
+      };
+    });
   }
 
   var EV_KINDS = {
@@ -297,60 +358,96 @@
     ops_snooze: '标记处理',
     ops_resolve: '关闭事件',
     ops_release: '登记新版本',
+    ops_order_status: '订单状态调整',
+    ops_license_toggle: '激活码吊销/恢复',
     incident_open: '事件开启',
     incident_close: '事件关闭',
   };
   function evLabel(k){ return EV_KINDS[k] || k; }
-  var evAll = [];
-  function renderEvents() {
-    var kind = document.getElementById('evKind').value;
-    var q = document.getElementById('evQ').value.trim().toLowerCase();
-    var rows = evAll.filter(function(e){
-      if (kind && e.kind !== kind) return false;
-      if (q) {
-        var hay = ((e.ref || '') + ' ' + (e.detail || '')).toLowerCase();
-        if (hay.indexOf(q) === -1) return false;
-      }
-      return true;
-    });
+  // 审计日志：服务端筛选 + 分页（/api/ops/data?evKind&evQ&evLimit&evOffset）
+  var evPage = { limit: 30, offset: 0, total: 0 };
+  function renderEvents(d) {
+    var rows = d.events || [];
+    evPage = d.eventsPage || evPage;
     var tb = document.querySelector('#events tbody');
     tb.innerHTML = rows.map(function(e){
-      return '<tr><td>' + fmtDate(e.at) + '</td><td>' + esc(evLabel(e.kind)) + '</td><td class="mono">' + esc(e.ref || '—') + '</td><td>' + esc(e.detail || '—') + '</td></tr>';
-    }).join('') || '<tr><td colspan="4" class="msg">暂无记录</td></tr>';
+      return '<tr><td>' + fmtDate(e.at) + '</td><td>' + esc(evLabel(e.kind)) + '</td><td class="mono">' + esc(e.ref || '—') + '</td><td>' + esc(e.detail || '—') + '</td><td class="mono">' + esc(e.ip || '—') + '</td></tr>';
+    }).join('') || '<tr><td colspan="5" class="msg">暂无记录</td></tr>';
+    var from = evPage.total ? evPage.offset + 1 : 0;
+    var to = Math.min(evPage.offset + evPage.limit, evPage.total);
+    document.getElementById('evPageInfo').textContent = '共 ' + evPage.total + ' 条' + (evPage.total ? ' · 第 ' + from + '–' + to + ' 条' : '');
+    document.getElementById('evPrev').disabled = evPage.offset <= 0;
+    document.getElementById('evNext').disabled = evPage.offset + evPage.limit >= evPage.total;
+    // 类型下拉（首次构建）
+    var sel = document.getElementById('evKind');
+    if (sel.options.length <= 1) {
+      var seen = {};
+      (d.events || []).forEach(function(e){ seen[e.kind] = (seen[e.kind] || 0) + 1; });
+      Object.keys(seen).forEach(function(k){
+        var o = document.createElement('option');
+        o.value = k; o.textContent = evLabel(k) + ' (' + seen[k] + ')';
+        sel.appendChild(o);
+      });
+    }
   }
   function loadOpsData() {
-    api2('/api/ops/data?b=' + Date.now())
+    var p = new URLSearchParams();
+    p.set('b', String(Date.now()));
+    p.set('evLimit', String(evPage.limit));
+    p.set('evOffset', String(evPage.offset));
+    var kind = document.getElementById('evKind').value;
+    var q = document.getElementById('evQ').value.trim();
+    if (kind) p.set('evKind', kind);
+    if (q) p.set('evQ', q);
+    var oq = document.getElementById('orderQ').value.trim();
+    var os = document.getElementById('orderStatus').value;
+    if (oq) p.set('orderQ', oq);
+    if (os) p.set('orderStatus', os);
+    api2('/api/ops/data?' + p.toString())
       .then(function(r){
         if (!adminOk(r.status)) throw 0;
         return r.json();
       })
       .then(function(d){
+        // 顶部版本徽标：最新登记版本
+        var badge = document.getElementById('verBadge');
+        var latest = (d.releases || [])[0];
+        if (latest && latest.version) {
+          badge.textContent = '当前版本 v' + latest.version;
+          badge.style.display = 'inline-block';
+        }
         renderReleases(d.releases);
         renderProbes(d.probeRuns);
-        renderOrders(d.orders, d.ordersStats || {});
-        renderLicenses(d.licenses, d.licensesActive);
-        evAll = d.events || [];
-        var sel = document.getElementById('evKind');
-        var cur = sel.value;
-        if (sel.options.length <= 1) {
-          var seen = {};
-          evAll.forEach(function(e){ seen[e.kind] = (seen[e.kind] || 0) + 1; });
-          Object.keys(seen).forEach(function(k){
-            var o = document.createElement('option');
-            o.value = k; o.textContent = evLabel(k) + ' (' + seen[k] + ')';
-            sel.appendChild(o);
-          });
-          sel.value = cur;
-        }
-        renderEvents();
+        renderOrders(d.orders, d.ordersStats || {}, d.ordersTotal);
+        renderLicenses(d.licenses, d.licenseStats || {});
+        renderEvents(d);
       })
       .catch(function(){ /* 静默：监控区不受影响 */ });
   }
-  document.getElementById('evKind').addEventListener('change', renderEvents);
+  document.getElementById('evKind').addEventListener('change', function(){ evPage.offset = 0; loadOpsData(); });
   var evt = null;
   document.getElementById('evQ').addEventListener('input', function(){
-    clearTimeout(evt); evt = setTimeout(renderEvents, 300);
+    clearTimeout(evt); evt = setTimeout(function(){ evPage.offset = 0; loadOpsData(); }, 300);
   });
+  document.getElementById('evLimit').addEventListener('change', function(){
+    evPage.limit = parseInt(document.getElementById('evLimit').value, 10) || 30;
+    evPage.offset = 0;
+    loadOpsData();
+  });
+  document.getElementById('evPrev').addEventListener('click', function(){
+    evPage.offset = Math.max(0, evPage.offset - evPage.limit);
+    loadOpsData();
+  });
+  document.getElementById('evNext').addEventListener('click', function(){
+    evPage.offset = evPage.offset + evPage.limit;
+    loadOpsData();
+  });
+  document.getElementById('orderFilterBtn').addEventListener('click', loadOpsData);
+  var oqt = null;
+  document.getElementById('orderQ').addEventListener('input', function(){
+    clearTimeout(oqt); oqt = setTimeout(loadOpsData, 300);
+  });
+  document.getElementById('orderStatus').addEventListener('change', loadOpsData);
   loadOpsData();
   setInterval(loadOpsData, 60000);
 
