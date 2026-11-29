@@ -1883,3 +1883,26 @@ npx tauri build --bundles nsis && npm run bundle:rename
 - 红点/提示框的触发需要更新服务器（tauri.conf.json `endpoints`）上真有新版本；当前 R2 还没有发布 1.0.2 更新清单前，真实环境不会亮红点，属预期。
 - 自动更新下载完成后需**重启应用**生效（Tauri Updater 标准行为）；重启前红点已清、提示「重启后生效」。
 - macOS 自动更新签名/公证未配置，热更目前只对 Windows 包生效。
+
+## 45. 运维看板重构：1:1 对齐 Grabber /ops（2026-11-29）
+
+用户反馈第一版运维看板「不行」，要求直接参考 E:/Grabber 的运维后台代码。
+
+### 45.1 对齐内容
+
+| Grabber 原实现 | PayOncePDF 移植 |
+| --- | --- |
+| 单文件 `site/ops.html`（内联 CSS+JS，1191 行） | `ops.html` 同结构同 CSS（深色 `#0b0f16` 变量组原样照搬）；因站点 CSP `script-src 'self'`，JS 外置 `ops.js`，逻辑逐函数移植（toast / ago / el / siteCard / act / render / 60s 轮询 / initOpsNav） |
+| sticky 锚点导航 + 事件计数徽标 + 滚动同步 | 同款（运行状态 / 发布台账 / 探测记录 / 订单与授权 / 审计日志 + 官网外链） |
+| 「关于这份数据」说明卡 → 四数字统计 → freshness 红横幅 → 心跳横幅 → 操作行 → 「需要处理」事件卡 → 「全部站点」折叠区 | 同款：目标名红绿灯卡带「连续失败 N 轮 · 最后检查 · 上次正常 · 上次失败」元信息；事件卡带级别/类型/错误码/至今 + 「立即自检 / 标记处理 2h / 关闭事件」 |
+| `/api/health` 形状：`generatedAt / sites / sitesDetail / incidents / heartbeat / degraded / metrics` | `ops_core.ts` `snapshot()` 重塑为同构形状；`heartbeat` 只认外部探测机（source='probe'），12h 无心跳即 degraded + 红横幅（读取侧巡检不算心跳，防止假活）；`metrics.mttrHours` 近 7 天平均恢复时长 |
+| 订单与设备 / 审计日志（/api/admin/*） | 订单与授权（预留区，含统计卡与两张空表）+ 审计日志（类型筛选 + 文本过滤） |
+| （无） | 追加发布台账表 + 「登记新版本」表单（POST /api/ops/release） |
+
+### 45.2 验证
+
+- `npm test` 81/81；`node --check ops.js` 通过。
+- 已部署上线并实测：线上门禁全绿（21 路径 + /ops 401 + `/api/health` ok=true 目标=11 正常=11 心跳=正常）。
+- 无头浏览器实测渲染：`updated=0 秒前`、心跳横幅「探测机心跳正常 · 最后心跳 25 分钟前」、统计 11/11/0/0、全部目标 11 卡、发布台账 2 行（v1.0.0 / v1.0.1）、探测记录 50 行、审计日志 1 行，控制台零异常。
+- 截图目检（首屏 + 整页）：`tests/out/ops-dashboard-v4.png`、`ops-dashboard-v4-full.png`，布局与 Grabber 一致，无错乱。
+- 门禁同步：`verify-cloudflare-site.mjs` 健康端点展示改为 Grabber 形状字段；`docs/OPS_BACKEND.md` 更新看板与心跳描述。

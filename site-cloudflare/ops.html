@@ -5,71 +5,73 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>PayOncePDF 运维</title>
-<link rel="stylesheet" href="/styles.css">
+<!-- 结构与样式 1:1 对齐 Grabber（zhuazhua.video/ops）site/ops.html；
+     唯一差异：本站全局 CSP 为 script-src 'self'，脚本放外部 /ops.js（CSP 不允许内联脚本）。 -->
 <style>
-/* 运维看板专用样式（深色主题，参考 zhuazhua.video /ops）；
-   引入共享 styles.css 只为基础 reset，页面配色以本块为准。 */
-:root{--obg:#0b0f16;--ocard:#121826;--oline:#232a38;--otxt:#e8ecf5;--odim:#98a2b8;--opri:#8b7dff;--ook:#4ade80;--owarn:#ffb648;--obad:#f87171}
-body{margin:0;background:var(--obg);color:var(--otxt);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif}
+:root{--bg:#0b0f16;--card:#121826;--line:#232a38;--txt:#e8ecf5;--dim:#98a2b8;--pri:#8b7dff;--ok:#4ade80;--warn:#ffb648;--bad:#f87171}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif}
 .wrap{max-width:1440px;margin:0 auto;padding:20px 28px}
 header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:8px 0 4px}
 h1{font-size:18px;margin:0}
-.updated{color:var(--odim);font-size:12.5px}
+.updated{color:var(--dim);font-size:12.5px}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
-@media(max-width:520px){.stats{grid-template-columns:repeat(2,1fr)}}
-.stat{background:var(--ocard);border:1px solid var(--oline);border-radius:12px;padding:12px}
+@media(max-width:420px){.stats{grid-template-columns:repeat(2,1fr)}}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
 .stat b{display:block;font-size:24px;line-height:1.2}
-.stat span{color:var(--odim);font-size:12px}
-.hb{margin:0 0 14px;padding:10px 12px;border-radius:10px;font-size:13.5px;background:var(--ocard);border:1px solid var(--oline);color:var(--odim)}
-.hb.bad{border-color:var(--obad);color:var(--obad)}
-h2{font-size:14px;margin:18px 0 8px;color:var(--odim);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
-.card{background:var(--ocard);border:1px solid var(--oline);border-radius:12px;padding:14px;margin-bottom:10px}
+.stat span{color:var(--dim);font-size:12px}
+.hb{margin:0 0 14px;padding:10px 12px;border-radius:10px;font-size:13.5px;background:var(--card);border:1px solid var(--line);color:var(--dim)}
+.hb.bad{border-color:var(--bad);color:var(--bad)}
+h2{font-size:14px;margin:18px 0 8px;color:var(--dim);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.tgt{font-weight:600;font-size:15px}
-.meta{color:var(--odim);font-size:13px;margin-top:4px}
-.dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:7px;flex:none}
-.green{background:var(--ook)}.yellow{background:var(--owarn)}.red{background:var(--obad)}.unknown{background:var(--odim)}
-.actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
-button{font:inherit;font-size:14px;padding:11px 14px;min-height:44px;border-radius:10px;border:1px solid var(--oline);background:#0e1219;color:var(--otxt);cursor:pointer}
-button.primary{border-color:var(--opri);color:var(--opri)}
+.site{font-weight:600;font-size:15px}
+.meta{color:var(--dim);font-size:13px;margin-top:4px}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:7px}
+.green{background:var(--ok)}.yellow{background:var(--warn)}.red{background:var(--bad)}.unknown{background:var(--dim)}
+.actions{display:flex;gap:8px;margin-top:12px}
+button{font:inherit;font-size:14px;padding:11px 14px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:#0e1219;color:var(--txt);cursor:pointer}
+button.primary{border-color:var(--pri);color:var(--pri)}
 button:active{transform:translateY(1px)}
-button.mini{min-height:0;padding:6px 10px;font-size:13px}
 details{margin-top:6px}
-summary{cursor:pointer;color:var(--odim);font-size:14px;padding:10px 0}
-footer{color:var(--odim);font-size:12px;padding:18px 0 30px}
-.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1a2233;border:1px solid var(--oline);color:var(--otxt);padding:10px 14px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:80vw}
+summary{cursor:pointer;color:var(--dim);font-size:14px;padding:10px 0}
+footer{color:var(--dim);font-size:12px;padding:18px 0 30px}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1a2233;border:1px solid var(--line);color:var(--txt);padding:10px 14px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:80vw;z-index:99}
 .toast.show{opacity:1}
-.toast.bad{border-color:var(--obad)}
-input,select,textarea{font:inherit;font-size:14px;padding:9px 12px;min-height:44px;border-radius:10px;border:1px solid var(--oline);background:#0e1219;color:var(--otxt)}
-input{flex:1;min-width:120px}
-.formrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
-.formrow label{color:var(--odim);font-size:13px;flex:none}
+.toast.bad{border-color:var(--bad)}
+input,select,textarea{font:inherit;font-size:14px;padding:9px 12px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:#0e1219;color:var(--txt)}
+textarea{min-height:110px;width:100%;font-family:ui-monospace,Consolas,monospace}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button.mini{min-height:0;padding:6px 10px;font-size:13px}
 table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--oline);white-space:nowrap}
-th{color:var(--odim);font-weight:600}
-td.wrap-cell,th.wrap-cell{white-space:normal}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--dim);font-weight:600}
 .tblwrap{overflow-x:auto;margin-top:12px}
-#probeRuns{min-width:900px}
-#ordersTbl,#licensesTbl,#eventsTbl{min-width:720px}
+#orders{min-width:900px}
+#events{min-width:860px}
+#probes{min-width:900px}
+#licenses{min-width:640px}
 .pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px}
-.pill.p0{background:rgba(248,113,113,.18);color:var(--obad)}
-.pill.p1{background:rgba(255,182,72,.15);color:var(--owarn)}
-.pill.p2{background:rgba(139,125,255,.14);color:#b9adff}
-.pill.ok{background:rgba(74,222,128,.15);color:var(--ook)}
-.pill.fail{background:rgba(248,113,113,.15);color:var(--obad)}
+.paid{background:rgba(74,222,128,.15);color:var(--ok)}
+.pending{background:rgba(255,182,72,.15);color:var(--warn)}
+.refunded,.cancelled{background:rgba(248,113,113,.15);color:var(--bad)}
+.msg{color:var(--dim);font-size:13px}
+.mono{font-family:ui-monospace,Consolas,monospace}
+/* 顶部导航（sticky） */
 .opsnav{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:4px;overflow-x:auto;
-  background:rgba(11,15,22,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--oline);
+  background:rgba(11,15,22,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);
   padding:8px 28px;margin:0 -28px 14px;scrollbar-width:none}
 .opsnav::-webkit-scrollbar{display:none}
-.opsnav a{flex:0 0 auto;color:var(--odim);text-decoration:none;font-size:13.5px;padding:7px 12px;border-radius:8px;white-space:nowrap}
-.opsnav a:hover{color:var(--otxt);background:#151b27}
-.opsnav a.on{color:var(--opri);background:rgba(139,125,255,.12)}
+.opsnav a{flex:0 0 auto;color:var(--dim);text-decoration:none;font-size:13.5px;padding:7px 12px;border-radius:8px;white-space:nowrap}
+.opsnav a:hover{color:var(--txt);background:#151b27}
+.opsnav a.on{color:var(--pri);background:rgba(139,125,255,.12)}
 .opsnav .sp{flex:1 1 auto;min-width:8px}
-.opsnav a.ext{color:var(--ook);border:1px solid rgba(74,222,128,.3)}
-.opsnav .cnt{display:inline-block;margin-left:6px;padding:0 6px;border-radius:99px;background:rgba(248,113,113,.18);color:var(--obad);font-size:11.5px}
-#ops-status,#ops-releases,#ops-probe,#ops-commerce,#ops-events{scroll-margin-top:58px}
-.msg{color:var(--odim);font-size:13px}
-.err{color:var(--obad);font-size:13px}
+.opsnav a.ext{color:var(--ok);border:1px solid rgba(74,222,128,.3)}
+.opsnav .cnt{display:inline-block;margin-left:6px;padding:0 6px;border-radius:99px;background:rgba(248,113,113,.18);color:var(--bad);font-size:11.5px}
+#ops-status,#ops-releases,#ops-probes,#ops-orders,#ops-events{scroll-margin-top:58px}
+/* 登记表单 */
+.formrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.formrow label{color:var(--dim);font-size:13px;flex:none}
 </style>
 </head>
 <body>
@@ -82,68 +84,104 @@ td.wrap-cell,th.wrap-cell{white-space:normal}
   <nav class="opsnav" id="opsnav">
     <a href="#ops-status" class="on">运行状态<span class="cnt" id="navInc" style="display:none">0</span></a>
     <a href="#ops-releases">发布台账</a>
-    <a href="#ops-probe">探测记录</a>
-    <a href="#ops-commerce">订单与授权</a>
+    <a href="#ops-probes">探测记录</a>
+    <a href="#ops-orders">订单与授权</a>
     <a href="#ops-events">审计日志</a>
     <span class="sp"></span>
-    <a href="/" target="_blank" rel="noopener" class="ext">官网 ↗</a>
+    <a href="/" target="_blank" rel="noopener" class="ext">官网首页 ↗</a>
   </nav>
 
-  <div class="hb" id="hb">数据加载中…</div>
+  <div class="card" id="ops-status-note">
+    关于这份数据：看板覆盖 11 个目标——官网中英 12 页的代表性路径、R2 下载直链与 SHA256SUMS。自动探测在 GitHub Actions 上运行（每 6 小时一轮，scripts/probe_run.mjs），检测官网页面可达性、下载直链 HTTP 状态与文件体积对账、SUMS 哈希一致性，属于可用性代理指标。读取侧巡检（R2 绑定直查对象大小与台账比对）随每次看板访问触发，作为探测停摆时的兜底。PayOncePDF 不做客户端遥测，本页数据只来自上述两个来源。
+    <div class="meta">监控目标：<span id="scope-count">-</span> 个 · 探测每 6 小时一轮 · P1 事件触发企业微信推送（未配置时静默记录）</div>
+  </div>
 
-  <section id="ops-status">
-    <div class="stats" id="stats"></div>
-    <h2>运行状态</h2>
-    <div id="targets"></div>
-    <h2>未处理事件</h2>
-    <div id="incidents"></div>
-    <details>
-      <summary>最近已关闭事件（10 条）</summary>
-      <div class="tblwrap"><table id="closedTbl"><thead><tr><th>ID</th><th>目标</th><th>类型</th><th>级别</th><th>开启</th><th>关闭</th><th>关闭原因</th></tr></thead><tbody></tbody></table></div>
-    </details>
-    <div class="actions">
-      <button class="primary" id="btnRecheck">立即自检（R2 对账 + 巡检）</button>
+  <div class="stats">
+    <div class="stat"><b id="n-total">-</b><span>监控目标</span></div>
+    <div class="stat"><b id="n-ok" style="color:var(--ok)">-</b><span>正常</span></div>
+    <div class="stat"><b id="n-watch" style="color:var(--warn)">-</b><span>观察中</span></div>
+    <div class="stat"><b id="n-bad" style="color:var(--bad)">-</b><span>异常</span></div>
+  </div>
+
+  <div class="hb bad" id="freshness" style="display:none"></div>
+
+  <div class="hb" id="hb">心跳检查中…</div>
+
+  <div class="acts" style="margin:0 0 16px">
+    <button class="mini primary" id="recheckBtn">立即自检（R2 对账）</button>
+    <span class="meta" id="recheckMsg">用 R2 绑定直接核对下载对象与发布台账；立即刷新红绿灯，不改探测数据。</span>
+  </div>
+
+  <h2>需要处理</h2>
+  <div id="incidents"></div>
+
+  <details open id="ops-status">
+    <summary>全部目标（<span id="all-count">0</span>）</summary>
+    <div id="all"></div>
+  </details>
+
+  <details open id="ops-releases">
+    <summary>发布台账</summary>
+    <div class="card" style="margin-top:8px">
+      <div class="tblwrap"><table id="releases"><thead><tr>
+        <th>版本</th><th>体积</th><th>SHA-256</th><th>Authenticode</th><th>更新签名</th><th>发布时间</th><th>说明</th>
+      </tr></thead><tbody></tbody></table></div>
+      <details style="margin-top:10px">
+        <summary>登记新版本（发版流程最后一步）</summary>
+        <div class="formrow">
+          <input id="relVersion" placeholder="版本号，如 1.0.2">
+          <input id="relKey" placeholder="R2 key，如 v1.0.2/PayOnce-PDF-Setup-1.0.2.exe" style="min-width:260px">
+          <input id="relSize" placeholder="体积（字节）" style="min-width:130px">
+          <input id="relSha" placeholder="SHA-256（64 位十六进制）" style="min-width:320px">
+          <select id="relUpdater"><option value="1">更新签名 .sig 已附</option><option value="0">无更新签名</option></select>
+          <input id="relNotes" placeholder="说明（可空）" style="min-width:200px">
+          <button class="primary" id="relBtn">登记</button>
+          <span class="msg" id="relMsg"></span>
+        </div>
+        <div class="msg" style="margin-top:6px">登记后「立即自检」会用 R2 绑定核对对象存在性与大小一致性；版本号与 SHA-256 必须与实际构建一致。</div>
+      </details>
     </div>
-  </section>
+  </details>
 
-  <section id="ops-releases">
-    <h2>发布台账</h2>
-    <div class="tblwrap"><table id="relTbl"><thead><tr><th>版本</th><th>体积</th><th>SHA-256</th><th>Authenticode</th><th>更新签名</th><th>发布时间</th><th>说明</th></tr></thead><tbody></tbody></table></div>
-    <details>
-      <summary>登记新版本（发版流程最后一步）</summary>
-      <div class="formrow">
-        <input id="relVersion" placeholder="版本号，如 1.0.2">
-        <input id="relKey" placeholder="R2 key，如 v1.0.2/PayOnce-PDF-Setup-1.0.2.exe" style="min-width:260px">
-        <input id="relSize" placeholder="体积（字节）">
-        <input id="relSha" placeholder="SHA-256（64 位十六进制）" style="min-width:320px">
-        <select id="relUpdater"><option value="1">更新签名 .sig 已附</option><option value="0">无更新签名</option></select>
-        <input id="relNotes" placeholder="说明（可空）" style="min-width:200px">
-        <button id="btnRelease">登记</button>
+  <details open id="ops-probes">
+    <summary>探测记录（最近 50 条）</summary>
+    <div class="card" style="margin-top:8px">
+      <div class="tblwrap"><table id="probes"><thead><tr>
+        <th>时间</th><th>目标</th><th>结果</th><th>HTTP</th><th>实测/预期</th><th>来源</th><th>错误码 / 说明</th>
+      </tr></thead><tbody></tbody></table></div>
+    </div>
+  </details>
+
+  <details open id="ops-orders">
+    <summary>订单与授权</summary>
+    <div class="card" style="margin-top:8px">
+      <div class="stats" id="astats"></div>
+      <div class="tblwrap"><table id="orders"><thead><tr>
+        <th>订单号</th><th>渠道</th><th>邮箱</th><th>状态</th><th>金额</th><th>席位</th><th>创建</th><th>支付</th>
+      </tr></thead><tbody></tbody></table></div>
+      <div class="tblwrap"><table id="licenses"><thead><tr>
+        <th>授权 ID</th><th>订单</th><th>设备指纹（前 8 位）</th><th>版本</th><th>签发</th><th>状态</th>
+      </tr></thead><tbody></tbody></table></div>
+      <div class="msg" style="margin-top:8px">支付与激活服务尚未上线（docs/activation-service-plan.md）；两张表为空属预期，服务接入后数据直接落库，无需再迁移。</div>
+    </div>
+  </details>
+
+  <details open id="ops-events">
+    <summary>审计日志</summary>
+    <div class="card" style="margin-top:8px">
+      <div class="acts">
+        <select id="evKind"><option value="">全部类型</option></select>
+        <input id="evQ" placeholder="搜对象/说明">
       </div>
-      <p class="msg">登记后「立即自检」会用 R2 绑定核对对象存在性与大小一致性；版本号与 SHA-256 必须与实际构建一致。</p>
-    </details>
-  </section>
-
-  <section id="ops-probe">
-    <h2>探测记录（最近 50 条）</h2>
-    <div class="tblwrap"><table id="probeRuns"><thead><tr><th>时间</th><th>目标</th><th>结果</th><th>HTTP</th><th>实测/预期</th><th>来源</th><th>错误码 / 说明</th></tr></thead><tbody></tbody></table></div>
-  </section>
-
-  <section id="ops-commerce">
-    <h2>订单与授权（激活服务上线后在此查看）</h2>
-    <div class="stats" id="cstats"></div>
-    <div class="tblwrap"><table id="ordersTbl"><thead><tr><th>订单号</th><th>渠道</th><th>邮箱</th><th>状态</th><th>金额</th><th>席位</th><th>创建</th><th>支付</th></tr></thead><tbody></tbody></table></div>
-    <div class="tblwrap"><table id="licensesTbl"><thead><tr><th>授权 ID</th><th>订单</th><th>设备指纹（前 8 位）</th><th>版本</th><th>签发</th><th>状态</th></tr></thead><tbody></tbody></table></div>
-    <p class="msg">当前激活端点尚未上线（见 docs/activation-service-plan.md），两张表为空属预期；表结构已按设计稿建好，激活服务接入后无需再迁移。</p>
-  </section>
-
-  <section id="ops-events">
-    <h2>审计日志（最近 30 条）</h2>
-    <div class="tblwrap"><table id="eventsTbl"><thead><tr><th>时间</th><th>操作</th><th>对象</th><th>说明</th></tr></thead><tbody></tbody></table></div>
-  </section>
+      <div class="tblwrap"><table id="events"><thead><tr>
+        <th>时间</th><th>类型</th><th>对象</th><th>说明</th>
+      </tr></thead><tbody></tbody></table></div>
+    </div>
+  </details>
 
   <footer>
-    PayOncePDF 运维后台 · 数据每 60 秒自动刷新 · 本页不收集任何访客数据，监控数据仅来自外部探测机与读取侧巡检。
+    页面每 60 秒重新拉取一次快照 · 探测每 6 小时产生一轮新数据 · P1 事件触发企业微信推送（幂等，不刷屏）
+    <div style="margin-top:14px">联系我们：<a href="mailto:hello@payoncepdf.com" style="color:var(--pri)">hello@payoncepdf.com</a> · <a href="/help" style="color:var(--pri)">帮助页</a> · <a href="/download" style="color:var(--pri)">下载页</a></div>
   </footer>
 </div>
 <div class="toast" id="toast"></div>

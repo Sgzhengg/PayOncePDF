@@ -1,261 +1,423 @@
-// PayOncePDF 运维看板脚本（外部文件：站点 CSP script-src 'self'，禁内联脚本）。
-// 数据来源：GET /api/ops/data（同源，Basic Auth 由浏览器自动携带）。
-// 自动刷新 60 秒；「立即自检 / 静音 / 关闭事件 / 登记新版本」走 /api/ops/*。
+// PayOncePDF 运维看板脚本 —— 1:1 移植 Grabber site/ops.html 的 <script> 逻辑，
+// 适配差异：① 站点 CSP script-src 'self' → 本文件外置、无内联 onclick（改 addEventListener/赋值）；
+//          ② 监控端点为 /api/health（Grabber 同名同形状）与 /api/ops/*；
+//          ③ 追加发布台账 / 探测记录 / 订单与授权 / 审计日志四张表。
 (() => {
   "use strict";
 
-  const REFRESH_MS = 60_000;
-  const fmtTime = (ms) => (ms ? new Date(ms).toLocaleString("zh", { hour12: false }) : "—");
-  const fmtSize = (n) => {
-    if (n == null) return "—";
-    if (n >= 1048576) return (n / 1048576).toFixed(2) + " MiB";
-    if (n >= 1024) return (n / 1024).toFixed(1) + " KiB";
-    return n + " B";
+  function toast(msg) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(function(){ t.classList.remove('show'); }, 2200);
+  }
+  function ago(iso) {
+    if (!iso) return '—';
+    var t = Date.parse(iso);
+    if (!t) return '—';
+    var s = Math.max(0, Math.floor((Date.now() - t) / 1000));
+    if (s < 60) return s + ' 秒前';
+    if (s < 3600) return Math.floor(s / 60) + ' 分钟前';
+    return Math.floor(s / 3600) + ' 小时前';
+  }
+  function fmtDate(ts) {
+    if (!ts) return '—';
+    var d = typeof ts === 'number' ? new Date(ts) : new Date(Date.parse(ts));
+    if (isNaN(d.getTime())) return '—';
+    return d.toLocaleString('zh-CN', { hour12: false });
+  }
+  function fmtBytes(n) {
+    if (n == null) return '—';
+    if (n >= 1024 * 1024) return (n / 1024 / 1024).toFixed(2) + ' MiB';
+    if (n >= 1024) return (n / 1024).toFixed(1) + ' KiB';
+    return n + ' B';
+  }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function esc(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  // ---------- 目标卡（Grabber siteCard 同构） ----------
+  function siteCard(s, actionable) {
+    var card = el('div', 'card');
+    var row = el('div', 'row');
+    var left = el('div');
+    var stale = s.updatedAt && Date.parse(s.updatedAt) && (Date.now() - Date.parse(s.updatedAt) > 12 * 3600 * 1000);
+    var state = stale ? 'unknown' : (s.state || 'unknown');
+    var name = el('div', 'site');
+    name.appendChild(el('span', 'dot ' + state));
+    name.appendChild(document.createTextNode(s.site));
+    left.appendChild(name);
+    var meta = el('div', 'meta');
+    var err = s.state !== 'green' && s.lastErrorCode ? s.lastErrorCode + ' · ' : '';
+    var text = '连续失败 ' + (s.consecutiveFail || 0) + ' 轮 · ' + err + '最后检查 ' + ago(s.updatedAt);
+    if (s.lastOkAt) text += ' · 上次正常 ' + ago(s.lastOkAt);
+    if (s.lastFailAt) text += ' · 上次失败 ' + ago(s.lastFailAt);
+    if (stale) text += ' · 数据可能过期';
+    meta.textContent = text;
+    left.appendChild(meta);
+    row.appendChild(left);
+    if (s.snoozeUntil && Date.parse(s.snoozeUntil) > Date.now()) {
+      row.appendChild(el('span', 'meta', '已标记处理'));
+    }
+    card.appendChild(row);
+    if (actionable) {
+      var actions = el('div', 'actions');
+      var b1 = el('button', 'primary', '立即自检');
+      b1.onclick = function(){ act('/api/ops/recheck', s.site, '自检完成'); };
+      var b2 = el('button', '', '标记处理 2h');
+      b2.onclick = function(){ act('/api/ops/snooze', s.site, '已静音 2 小时'); };
+      actions.appendChild(b1);
+      actions.appendChild(b2);
+      card.appendChild(actions);
+    }
+    return card;
+  }
+  function act(url, target, okMsg) {
+    fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ target: target })
+    }).then(function(r){
+      return r.json().catch(function(){ return {}; }).then(function(d){ return { ok: r.ok, status: r.status, data: d }; });
+    }).then(function(res){
+      if (!res.ok) { toast('失败：HTTP ' + res.status); return; }
+      toast(okMsg);
+      load();
+    }).catch(function(){ toast('网络错误'); });
+  }
+
+  // ---------- 快照渲染（Grabber render 同构） ----------
+  function render(data) {
+    document.getElementById('updated').textContent = '更新于 ' + ago(data.generatedAt);
+    document.getElementById('n-total').textContent = data.sites.total;
+    document.getElementById('n-ok').textContent = data.sites.green;
+    document.getElementById('n-watch').textContent = (data.sites.yellow || 0) + (data.sites.unknown || 0);
+    document.getElementById('n-bad').textContent = data.sites.red;
+    document.getElementById('scope-count').textContent = data.sites.total;
+
+    var fresh = document.getElementById('freshness');
+    if (data.heartbeat && data.heartbeat.ok === false) {
+      fresh.style.display = 'block';
+      var sh = data.heartbeat.staleHours;
+      fresh.textContent = 'P1 · 数据可能已过期：探测机心跳异常或长时间没有新探测，当前状态不可信。'
+        + (sh != null ? '最后心跳 ' + sh + ' 小时前。' : '尚未收到探测上报。')
+        + ' 读取侧巡检仍在兜底 R2 对账；请检查 GitHub Actions 的 ops-probe 是否失败或 secrets（PROBE_INGEST_URL / PROBE_TOKEN）尚未配置。';
+    } else {
+      fresh.style.display = 'none';
+      fresh.textContent = '';
+    }
+
+    var hb = document.getElementById('hb');
+    if (data.heartbeat && data.heartbeat.ok) {
+      hb.className = data.degraded ? 'hb bad' : 'hb';
+      hb.textContent = '探测机心跳正常 · 最后心跳 ' + ago(data.heartbeat.lastSeenAt)
+        + (data.degraded ? ' · 当前存在未关闭的 P1 事件' : '');
+    } else {
+      hb.className = 'hb bad';
+      hb.textContent = data.heartbeat && data.heartbeat.lastSeenAt
+        ? '探测机可能离线 · 最后心跳 ' + ago(data.heartbeat.lastSeenAt)
+        : '尚未收到探测上报 · 监控未生效';
+    }
+
+    var inc = document.getElementById('incidents');
+    inc.innerHTML = '';
+    var openIncidents = data.incidents || [];
+    if (!openIncidents.length) {
+      var ok = el('div', 'card');
+      var line = '当前没有需要处理的异常。';
+      if (data.metrics && data.metrics.mttrHours != null) {
+        line += ' 近 7 天平均恢复时长 ' + data.metrics.mttrHours + ' 小时。';
+      }
+      ok.appendChild(el('div', 'meta', line));
+      inc.appendChild(ok);
+    } else {
+      openIncidents.forEach(function(i){
+        var s = (data.sitesDetail || []).filter(function(x){ return x.site === i.site; })[0] ||
+                { site: i.site, state: 'red', consecutiveFail: 0, updatedAt: i.since };
+        var card = siteCard(s, true);
+        var parts = [i.level];
+        if (i.kind) parts.push(i.kind);
+        if (i.errorCode) parts.push(i.errorCode);
+        parts.push('至今 ' + ago(i.since));
+        card.insertBefore(el('div', 'meta', parts.join(' · ')), card.firstChild);
+        if (i.summary) card.appendChild(el('div', 'meta', i.summary));
+        var actions = el('div', 'actions');
+        var close = el('button', '', '关闭事件');
+        close.onclick = function(){
+          if (!confirm('确认关闭事件 #' + i.id + '（' + i.site + '）？人工处理完成后使用。')) return;
+          fetch('/api/ops/resolve', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ id: i.id, reason: 'manual' })
+          }).then(function(r){ return r.json(); }).then(function(d){
+            toast(d.ok ? '事件 #' + i.id + ' 已关闭' : '失败：' + (d.error || '未知错误'));
+            load();
+          }).catch(function(){ toast('网络错误'); });
+        };
+        actions.appendChild(close);
+        card.appendChild(actions);
+        inc.appendChild(card);
+      });
+    }
+
+    var navInc = document.getElementById('navInc');
+    if (navInc) {
+      if (openIncidents.length) {
+        navInc.textContent = openIncidents.length;
+        navInc.style.display = 'inline-block';
+      } else {
+        navInc.style.display = 'none';
+      }
+    }
+
+    var all = document.getElementById('all');
+    all.innerHTML = '';
+    (data.sitesDetail || []).forEach(function(s){ all.appendChild(siteCard(s, false)); });
+    var n = (data.sitesDetail || []).length;
+    var g = data.sites.green || 0;
+    var w = (data.sites.yellow || 0) + (data.sites.unknown || 0);
+    var r = data.sites.red || 0;
+    document.getElementById('all-count').textContent = n;
+    document.querySelector('#ops-status > summary').textContent =
+      '全部目标（' + n + '）· 正常 ' + g + ' / 观察 ' + w + ' / 异常 ' + r;
+  }
+  function load() {
+    fetch('/api/health?b=' + Date.now(), { headers: { 'accept': 'application/json' } })
+      .then(function(r){ return r.json(); })
+      .then(render)
+      .catch(function(){ document.getElementById('updated').textContent = '加载失败'; });
+  }
+  load();
+  setInterval(load, 60000);
+
+  // ---------- 立即自检 ----------
+  var recheckBtn = document.getElementById('recheckBtn');
+  recheckBtn.onclick = function(){
+    recheckBtn.disabled = true;
+    document.getElementById('recheckMsg').textContent = '正在自检…';
+    fetch('/api/ops/recheck', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ return { ok: r.ok, status: r.status, d: d }; }); })
+      .then(function(res){
+        if (!res.ok) {
+          document.getElementById('recheckMsg').textContent = '权限校验未通过（HTTP ' + res.status + '）：请刷新页面，在浏览器弹窗中输入 payoncepdf 和运维密码后重试。';
+          toast('失败：HTTP ' + res.status);
+          return;
+        }
+        var d = res.d || {};
+        var checks = (d.r2Checks || []).length;
+        var passed = (d.r2Checks || []).filter(function(c){ return c.ok; }).length;
+        var line = 'R2 对账 ' + passed + '/' + checks + ' 通过';
+        if ((d.opened || []).length) line += '；新开事件 ' + d.opened.length + ' 条';
+        document.getElementById('recheckMsg').textContent = line;
+        toast(line);
+        load();
+      })
+      .catch(function(){
+        document.getElementById('recheckMsg').textContent = '网络错误，自检未完成';
+        toast('网络错误');
+      })
+      .then(function(){ recheckBtn.disabled = false; });
   };
 
-  const $ = (sel) => document.querySelector(sel);
-  let toastTimer = 0;
-  function toast(msg, bad) {
-    const el = $("#toast");
-    el.textContent = msg;
-    el.className = "toast show" + (bad ? " bad" : "");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { el.className = "toast"; }, 4000);
+  // ---------- 发布台账 ----------
+  function renderReleases(rels) {
+    var tb = document.querySelector('#releases tbody');
+    tb.innerHTML = (rels || []).map(function(r){
+      return '<tr><td class="mono">' + esc(r.version) + '</td><td>' + fmtBytes(r.size_bytes) + '</td>' +
+        '<td class="mono" title="' + esc(r.sha256) + '">' + esc((r.sha256 || '').slice(0, 12)) + '…</td>' +
+        '<td>' + (r.signed ? '已签' : '<span class="pill refunded">未签（如实披露）</span>') + '</td>' +
+        '<td>' + (r.updater_signed ? '已签' : '—') + '</td>' +
+        '<td>' + fmtDate(r.released_at) + '</td><td>' + esc(r.notes || '—') + '</td></tr>';
+    }).join('') || '<tr><td colspan="7" class="msg">暂无登记</td></tr>';
+  }
+  document.getElementById('relBtn').onclick = function(){
+    var v = document.getElementById('relVersion').value.trim();
+    var key = document.getElementById('relKey').value.trim();
+    var size = parseInt(document.getElementById('relSize').value, 10);
+    var sha = document.getElementById('relSha').value.trim();
+    var msg = document.getElementById('relMsg');
+    if (!/^v?\d+\.\d+\.\d+$/.test(v)) { msg.textContent = '版本号格式应为 1.0.2'; return; }
+    if (!key || !/^[0-9a-f]{64}$/i.test(sha)) { msg.textContent = 'R2 key 与 64 位 SHA-256 必填'; return; }
+    if (!Number.isFinite(size) || size <= 0) { msg.textContent = '体积（字节）无效'; return; }
+    msg.textContent = '登记中…';
+    fetch('/api/ops/release', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        version: v.replace(/^v/, ''), r2_key: key, size_bytes: size, sha256: sha.toLowerCase(),
+        signed: false, updater_signed: document.getElementById('relUpdater').value === '1',
+        notes: document.getElementById('relNotes').value.trim() || null,
+      })
+    }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ return { ok: r.ok, status: r.status, d: d }; }); })
+      .then(function(res){
+        if (!res.ok) { msg.textContent = '失败：' + ((res.d && res.d.error) || ('HTTP ' + res.status)); return; }
+        msg.textContent = '已登记 ' + v;
+        toast('已登记 ' + v + '，立即自检将核对 R2 对象');
+        load();
+      })
+      .catch(function(){ msg.textContent = '网络错误'; });
+  };
+
+  // ---------- 探测记录 / 订单与授权 / 审计日志（/api/ops/data，Basic Auth） ----------
+  var api2 = function(p, opt){ return fetch(p, Object.assign({ headers: { 'content-type': 'application/json' } }, opt)); };
+  function adminOk(status){
+    if (status === 200) return true;
+    document.getElementById('ops-orders').open = true;
+    toast('权限校验未通过（HTTP ' + status + '）：请刷新页面重新登录');
+    return false;
   }
 
-  async function api(path, opts) {
-    const res = await fetch(path, opts);
-    const text = await res.text();
-    let data = {};
-    try { data = text ? JSON.parse(text) : {}; } catch { data = { error: text.slice(0, 200) }; }
-    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
-    return data;
+  function renderProbes(runs) {
+    var tb = document.querySelector('#probes tbody');
+    tb.innerHTML = (runs || []).map(function(p){
+      var okCell = p.ok
+        ? '<span class="pill paid">PASS</span>'
+        : '<span class="pill refunded">FAIL</span>';
+      var size = (p.size_bytes != null || p.expected_bytes != null)
+        ? fmtBytes(p.size_bytes) + ' / ' + fmtBytes(p.expected_bytes)
+        : '—';
+      return '<tr><td>' + fmtDate(p.started_at) + '</td><td class="mono">' + esc(p.target) + '</td><td>' + okCell + '</td>' +
+        '<td>' + (p.http_code ?? '—') + '</td><td>' + size + '</td><td>' + esc(p.source) + '</td>' +
+        '<td>' + esc(p.error_code || '') + (p.error_code && p.detail ? ' · ' : '') + esc(p.detail || '') + '</td></tr>';
+    }).join('') || '<tr><td colspan="7" class="msg">暂无探测记录</td></tr>';
   }
-
-  function esc(s) {
-    return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function renderOrders(orders, stats) {
+    var astats = document.getElementById('astats');
+    astats.innerHTML = [
+      ['订单总数', stats.total], ['已支付', stats.paid], ['已退款', stats.refunded], ['有效授权', '—'],
+    ].map(function(x){ return '<div class="stat"><b>' + esc(x[1]) + '</b><span>' + esc(x[0]) + '</span></div>'; }).join('');
+    var tb = document.querySelector('#orders tbody');
+    tb.innerHTML = (orders || []).map(function(o){
+      return '<tr><td class="mono">' + esc(o.id) + '</td><td>' + esc(o.provider) + '</td><td>' + esc(o.email || '—') + '</td>' +
+        '<td><span class="pill ' + esc(o.status) + '">' + esc(o.status) + '</span></td>' +
+        '<td>' + (o.amount_cents != null ? (o.amount_cents / 100).toFixed(2) + ' ' + esc(o.currency || 'USD') : '—') + '</td>' +
+        '<td>' + (o.seats ?? '—') + '</td><td>' + fmtDate(o.created_at) + '</td><td>' + fmtDate(o.paid_at) + '</td></tr>';
+    }).join('') || '<tr><td colspan="8" class="msg">暂无——支付服务尚未上线</td></tr>';
   }
-
-  function pill(level) {
-    const lv = String(level || "P1").toUpperCase();
-    return `<span class="pill ${lv.toLowerCase()}">${esc(lv)}</span>`;
-  }
-
-  function fmtAgo(ms) {
-    if (!ms) return "—";
-    const diff = Date.now() - ms;
-    const m = Math.floor(diff / 60000);
-    if (m < 1) return "刚刚";
-    if (m < 60) return `${m} 分钟前`;
-    const h = Math.floor(m / 60);
-    if (h < 48) return `${h} 小时前`;
-    return `${Math.floor(h / 24)} 天前`;
-  }
-
-  // ── 渲染 ─────────────────────────────────────────────────────────────────
-  function renderStats(s) {
-    const latest = (s.releases && s.releases[0]?.version) || "—";
-    const lastProbeAt = s.probe?.lastAt;
-    const fresh = lastProbeAt && (Date.now() - lastProbeAt < 24 * 3600 * 1000);
-    const cells = [
-      { b: s.stats.green || 0, s: "绿灯目标" },
-      { b: s.stats.red || 0, s: "红灯目标" },
-      { b: s.stats.openIncidents || 0, s: "未处理事件" },
-      { b: `v${latest}`, s: fresh ? `最新发布 · 探测 ${fmtAgo(lastProbeAt)}` : "最新发布 · 探测已过期" },
-    ];
-    $("#stats").innerHTML = cells.map((c) => `<div class="stat"><b>${esc(c.b)}</b><span>${esc(c.s)}</span></div>`).join("");
-    $("#navInc").textContent = String(s.stats.openIncidents || 0);
-    $("#navInc").style.display = s.stats.openIncidents ? "" : "none";
-  }
-
-  function renderHb(s) {
-    const el = $("#hb");
-    if (s.ok) {
-      el.className = "hb";
-      const at = s.probe?.lastAt ? `最近探测 ${fmtTime(s.probe.lastAt)}（${fmtAgo(s.probe.lastAt)}）` : "尚无探测记录";
-      el.textContent = `全绿 · ${s.stats.green || 0} 个目标正常 · ${at}`;
-    } else {
-      el.className = "hb bad";
-      const names = (s.incidents || []).map((i) => i.target).join("、") || "监控链路不可信";
-      el.textContent = `存在未处理事件：${names}`;
+  function renderLicenses(lics, active) {
+    var astats = document.getElementById('astats');
+    if (astats.children.length >= 4) {
+      astats.children[3].querySelector('b').textContent = active != null ? active : '—';
     }
+    var tb = document.querySelector('#licenses tbody');
+    tb.innerHTML = (lics || []).map(function(l){
+      var st = l.revoked_at ? '<span class="pill refunded">已撤销</span>' : '<span class="pill paid">有效</span>';
+      return '<tr><td class="mono">' + esc(l.id) + '</td><td class="mono">' + esc(l.order_id) + '</td>' +
+        '<td class="mono">' + esc(l.machine_hint || '—') + '</td><td>' + esc(l.edition || '—') + '</td>' +
+        '<td>' + fmtDate(l.created_at) + '</td><td>' + st + '</td></tr>';
+    }).join('') || '<tr><td colspan="6" class="msg">暂无——激活服务尚未上线</td></tr>';
   }
 
-  function renderTargets(targets) {
-    $("#targets").innerHTML = (targets || []).map((t) => `
-      <div class="card">
-        <div class="row">
-          <div><span class="dot ${esc(t.state)}"></span><span class="tgt">${esc(t.target)}</span></div>
-          <button class="mini" data-snooze="${esc(t.target)}">标记处理 2h</button>
-        </div>
-        <div class="meta">
-          状态 ${esc(t.state)} · 连续失败 ${t.consecutive_fail || 0}
-          · 最后成功 ${t.last_ok_at ? fmtTime(t.last_ok_at) : "—"}
-          · 最后失败 ${t.last_fail_at ? fmtTime(t.last_fail_at) : "—"}
-          ${t.last_error_code ? ` · ${esc(t.last_error_code)}` : ""}
-        </div>
-      </div>`).join("") || '<div class="card msg">暂无目标</div>';
-  }
-
-  function renderIncidents(incidents) {
-    $("#incidents").innerHTML = (incidents || []).map((i) => `
-      <div class="card">
-        <div class="row">
-          <div><span class="dot red"></span><span class="tgt">#${i.id} ${esc(i.target)} ${pill(i.level)}</span></div>
-          <button class="mini" data-resolve="${i.id}">标记已处理</button>
-        </div>
-        <div class="meta">${esc(i.kind)} · 开启于 ${fmtTime(i.opened_at)}（${fmtAgo(i.opened_at)}）${i.error_code ? " · " + esc(i.error_code) : ""}</div>
-        <div class="meta">${esc(i.summary || "")}</div>
-      </div>`).join("") || '<div class="card msg">当前没有未处理事件 🎉</div>'.replace(" 🎉", "");
-  }
-
-  function renderTable(sel, rows, fn) {
-    const tb = $(sel + " tbody");
-    tb.innerHTML = rows.length
-      ? rows.map(fn).join("")
-      : `<tr><td colspan="9" class="msg">暂无数据</td></tr>`;
-  }
-
-  function renderAll(d) {
-    $("#updated").textContent = `更新于 ${new Date(d.generatedAt || Date.now()).toLocaleTimeString("zh", { hour12: false })}`;
-    renderStats(d);
-    renderHb(d);
-    renderTargets(d.targets);
-    renderIncidents(d.incidents);
-
-    renderTable("#closedTbl", d.closedIncidents || [], (i) => `
-      <tr><td>${i.id}</td><td>${esc(i.target)}</td><td>${esc(i.kind)}</td><td>${pill(i.level)}</td>
-      <td>${fmtTime(i.opened_at)}</td><td>${fmtTime(i.closed_at)}</td><td>${esc(i.close_reason || "")}</td></tr>`);
-
-    renderTable("#relTbl", d.releases || [], (r) => `
-      <tr><td><b>v${esc(r.version)}</b></td><td>${fmtSize(r.size_bytes)}</td>
-      <td class="wrap-cell"><code>${esc(String(r.sha256).slice(0, 16))}…</code></td>
-      <td>${r.signed ? "已签名" : "未签名"}</td><td>${r.updater_signed ? "已附 .sig" : "无"}</td>
-      <td>${fmtTime(r.released_at)}</td><td class="wrap-cell">${esc(r.notes || "")}</td></tr>`);
-
-    renderTable("#probeRuns", d.probeRuns || [], (p) => `
-      <tr><td>${fmtTime(p.started_at)}</td><td>${esc(p.target)}</td>
-      <td><span class="pill ${p.ok ? "ok" : "fail"}">${p.ok ? "PASS" : "FAIL"}</span></td>
-      <td>${p.http_code ?? "—"}</td>
-      <td>${p.size_bytes != null ? fmtSize(p.size_bytes) : "—"}${p.expected_bytes != null ? " / " + fmtSize(p.expected_bytes) : ""}</td>
-      <td>${esc(p.source || "")}</td>
-      <td class="wrap-cell">${esc(p.error_code || "")}${p.detail ? " " + esc(p.detail) : ""}</td></tr>`);
-
-    $("#cstats").innerHTML = [
-      { b: d.ordersStats?.total ?? 0, s: "订单总数" },
-      { b: d.ordersStats?.paid ?? 0, s: "已支付" },
-      { b: d.ordersStats?.refunded ?? 0, s: "退款" },
-      { b: d.licensesActive ?? 0, s: "有效授权" },
-    ].map((c) => `<div class="stat"><b>${esc(c.b)}</b><span>${esc(c.s)}</span></div>`).join("");
-
-    renderTable("#ordersTbl", d.orders || [], (o) => `
-      <tr><td>${esc(o.id)}</td><td>${esc(o.provider)}</td><td>${esc(o.email || "—")}</td>
-      <td><span class="pill ${esc(o.status)}">${esc(o.status)}</span></td>
-      <td>${o.amount_cents != null ? "$" + (o.amount_cents / 100).toFixed(2) : "—"}</td>
-      <td>${o.seats ?? "—"}</td><td>${fmtTime(o.created_at)}</td><td>${fmtTime(o.paid_at)}</td></tr>`);
-
-    renderTable("#licensesTbl", d.licenses || [], (l) => `
-      <tr><td>${esc(l.id)}</td><td>${esc(l.order_id)}</td><td>${esc(l.machine_hint)}</td>
-      <td>${esc(l.edition)}</td><td>${fmtTime(l.created_at)}</td>
-      <td>${l.revoked_at ? '<span class="pill fail">已撤销</span>' : '<span class="pill ok">有效</span>'}</td></tr>`);
-
-    renderTable("#eventsTbl", d.events || [], (e) => `
-      <tr><td>${fmtTime(e.at)}</td><td>${esc(e.kind)}</td><td>${esc(e.ref || "—")}</td><td class="wrap-cell">${esc(e.detail || "")}</td></tr>`);
-  }
-
-  // ── 数据加载 ─────────────────────────────────────────────────────────────
-  let loading = false;
-  async function load() {
-    if (loading) return;
-    loading = true;
-    try {
-      const d = await api("/api/ops/data");
-      renderAll(d);
-    } catch (e) {
-      $("#hb").className = "hb bad";
-      $("#hb").textContent = `加载失败：${e.message}`;
-    } finally {
-      loading = false;
-    }
-  }
-
-  // ── 操作 ─────────────────────────────────────────────────────────────────
-  function bindActions() {
-    document.body.addEventListener("click", async (ev) => {
-      const t = ev.target.closest("button");
-      if (!t) return;
-      try {
-        if (t.id === "btnRecheck") {
-          t.disabled = true;
-          const r = await api("/api/ops/recheck", { method: "POST" });
-          toast(`自检完成：R2 对账 ${r.r2Checks.filter((c) => c.ok).length}/${r.r2Checks.length} 通过${r.opened.length ? `，新开事件 ${r.opened.length} 条` : ""}`, r.opened.length > 0);
-          await load();
-        } else if (t.dataset.snooze) {
-          await api("/api/ops/snooze", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ target: t.dataset.snooze }),
-          });
-          toast(`已静音 ${t.dataset.snooze} 2 小时`);
-          await load();
-        } else if (t.dataset.resolve) {
-          await api("/api/ops/resolve", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ id: Number(t.dataset.resolve) }),
-          });
-          toast(`事件 #${t.dataset.resolve} 已关闭`);
-          await load();
-        } else if (t.id === "btnRelease") {
-          t.disabled = true;
-          try {
-            await api("/api/ops/release", {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({
-                version: $("#relVersion").value.trim(),
-                r2_key: $("#relKey").value.trim(),
-                size_bytes: Number($("#relSize").value.trim()),
-                sha256: $("#relSha").value.trim(),
-                updater_signed: $("#relUpdater").value === "1",
-                notes: $("#relNotes").value.trim(),
-              }),
-            });
-            toast(`已登记 v${$("#relVersion").value.trim()}`);
-            ["#relVersion", "#relKey", "#relSize", "#relSha", "#relNotes"].forEach((s) => { $(s).value = ""; });
-            await load();
-          } finally {
-            t.disabled = false;
-          }
-        }
-      } catch (e) {
-        toast(`操作失败：${e.message}`, true);
+  var EV_KINDS = {
+    ops_recheck: '立即自检',
+    ops_snooze: '标记处理',
+    ops_resolve: '关闭事件',
+    ops_release: '登记新版本',
+    incident_open: '事件开启',
+    incident_close: '事件关闭',
+  };
+  function evLabel(k){ return EV_KINDS[k] || k; }
+  var evAll = [];
+  function renderEvents() {
+    var kind = document.getElementById('evKind').value;
+    var q = document.getElementById('evQ').value.trim().toLowerCase();
+    var rows = evAll.filter(function(e){
+      if (kind && e.kind !== kind) return false;
+      if (q) {
+        var hay = ((e.ref || '') + ' ' + (e.detail || '')).toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
       }
+      return true;
     });
+    var tb = document.querySelector('#events tbody');
+    tb.innerHTML = rows.map(function(e){
+      return '<tr><td>' + fmtDate(e.at) + '</td><td>' + esc(evLabel(e.kind)) + '</td><td class="mono">' + esc(e.ref || '—') + '</td><td>' + esc(e.detail || '—') + '</td></tr>';
+    }).join('') || '<tr><td colspan="4" class="msg">暂无记录</td></tr>';
   }
+  function loadOpsData() {
+    api2('/api/ops/data?b=' + Date.now())
+      .then(function(r){
+        if (!adminOk(r.status)) throw 0;
+        return r.json();
+      })
+      .then(function(d){
+        renderReleases(d.releases);
+        renderProbes(d.probeRuns);
+        renderOrders(d.orders, d.ordersStats || {});
+        renderLicenses(d.licenses, d.licensesActive);
+        evAll = d.events || [];
+        var sel = document.getElementById('evKind');
+        var cur = sel.value;
+        if (sel.options.length <= 1) {
+          var seen = {};
+          evAll.forEach(function(e){ seen[e.kind] = (seen[e.kind] || 0) + 1; });
+          Object.keys(seen).forEach(function(k){
+            var o = document.createElement('option');
+            o.value = k; o.textContent = evLabel(k) + ' (' + seen[k] + ')';
+            sel.appendChild(o);
+          });
+          sel.value = cur;
+        }
+        renderEvents();
+      })
+      .catch(function(){ /* 静默：监控区不受影响 */ });
+  }
+  document.getElementById('evKind').addEventListener('change', renderEvents);
+  var evt = null;
+  document.getElementById('evQ').addEventListener('input', function(){
+    clearTimeout(evt); evt = setTimeout(renderEvents, 300);
+  });
+  loadOpsData();
+  setInterval(loadOpsData, 60000);
 
-  // 导航高亮（滚动监听，节流）；只处理 #锚点 内部链接，外链（官网 ↗）跳过。
-  function bindNav() {
-    const links = [...document.querySelectorAll("#opsnav a")]
-      .filter((a) => (a.getAttribute("href") || "").startsWith("#"));
-    const secs = links.map((a) => document.querySelector(a.getAttribute("href"))).filter(Boolean);
-    let ticking = false;
-    window.addEventListener("scroll", () => {
+  // ---------- 导航（Grabber initOpsNav 同构；只锚点链接） ----------
+  (function initOpsNav(){
+    var nav = document.getElementById('opsnav');
+    if (!nav) return;
+    var links = Array.prototype.slice.call(nav.querySelectorAll('a[href^="#"]'));
+    links.forEach(function(a){
+      a.addEventListener('click', function(ev){
+        var id = a.getAttribute('href').slice(1);
+        var t = document.getElementById(id);
+        if (!t) return;
+        ev.preventDefault();
+        var dt = t.tagName === 'DETAILS' ? t : (t.closest ? t.closest('details') : null);
+        if (dt && !dt.open) dt.open = true;
+        links.forEach(function(x){ x.classList.remove('on'); });
+        a.classList.add('on');
+        setTimeout(function(){
+          t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          if (history.replaceState) history.replaceState(null, '', '#' + id);
+        }, 40);
+      });
+    });
+    var ids = links.map(function(a){ return a.getAttribute('href').slice(1); });
+    var ticking = false;
+    window.addEventListener('scroll', function(){
       if (ticking) return;
       ticking = true;
-      requestAnimationFrame(() => {
+      requestAnimationFrame(function(){
         ticking = false;
-        let cur = secs[0];
-        for (const s of secs) {
-          if (s.getBoundingClientRect().top <= 80) cur = s;
-        }
-        links.forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#" + cur.id));
+        var cur = ids[0];
+        ids.forEach(function(id){
+          var e = document.getElementById(id);
+          if (e && e.getBoundingClientRect().top <= 120) cur = id;
+        });
+        links.forEach(function(x){ x.classList.toggle('on', x.getAttribute('href') === '#' + cur); });
       });
-    }, { passive: true });
-  }
-
-  bindActions();
-  bindNav();
-  load();
-  setInterval(load, REFRESH_MS);
+    });
+    if (location.hash) {
+      var t0 = document.getElementById(location.hash.slice(1));
+      var d0 = t0 && (t0.tagName === 'DETAILS' ? t0 : (t0.closest ? t0.closest('details') : null));
+      if (d0) d0.open = true;
+    }
+  })();
 })();

@@ -296,9 +296,15 @@ export async function readSideCheck(env: Env): Promise<{
 }
 
 // ── 健康快照（/api/health、/api/status、看板共用）───────────────────────────
+// 数据形状对齐 Grabber /ops（sites / sitesDetail / incidents / heartbeat / metrics），
+// 看板 JS 与 Grabber 同构，字段语义一一对应；releases 是 PayOncePDF 追加的发布台账。
+const iso = (ms: unknown): string | null =>
+  typeof ms === "number" && ms > 0 ? new Date(ms).toISOString() : null;
+
 export async function snapshot(env: Env) {
   // 读取侧即巡检：每次访问都会补跑一次幂等巡检（R2 对账 + stale 判定）
   const readSide = await readSideCheck(env);
+  const now = Date.now();
 
   const { results: statuses } = await env.OPS_DB
     .prepare("SELECT target, state, consecutive_fail, last_ok_at, last_fail_at, last_error_code, snooze_until, updated_at FROM site_status ORDER BY target ASC")
@@ -317,21 +323,58 @@ export async function snapshot(env: Env) {
   const green = rows.filter((r) => r.state === "green").length;
   const unknown = rows.filter((r) => r.state === "unknown").length;
 
-  // 最新探测时间：判定监控链路是否新鲜
-  const lastProbe = await env.OPS_DB
-    .prepare("SELECT MAX(started_at) AS lastAt, COUNT(*) AS total FROM probe_runs")
-    .first<{ lastAt: number | null; total: number }>();
+  // 探测机心跳：只认外部探测机（source='probe'）的上报；读取侧巡检随访问触发，
+  // 不能用来证明监控链路活着（否则看板永远"心跳正常"，失去停摆兜底意义）。
+  const HB_STALE_MS = 12 * 60 * 60 * 1000; // 探测 6h 一轮，12h 无心跳视为停摆
+  const hbRow = await env.OPS_DB
+    .prepare("SELECT MAX(started_at) AS lastAt FROM probe_runs WHERE source = 'probe'")
+    .first<{ lastAt: number | null }>();
+  const lastSeen = hbRow?.lastAt ?? null;
+  const heartbeat = lastSeen
+    ? {
+        ok: now - lastSeen < HB_STALE_MS,
+        lastSeenAt: iso(lastSeen),
+        staleHours: Math.round(((now - lastSeen) / 3600000) * 10) / 10,
+      }
+    : { ok: false, lastSeenAt: null as string | null, staleHours: null as number | null };
 
-  const degraded = openIncidents.length > 0 || unknown === rows.length;
+  // 近 7 天平均恢复时长（MTTR），与 Grabber metrics.mttrHours 同义
+  const mttrRow = await env.OPS_DB
+    .prepare("SELECT AVG(closed_at - opened_at) AS avgMs FROM incidents WHERE closed_at IS NOT NULL AND closed_at > ?1")
+    .bind(now - 7 * 86400000)
+    .first<{ avgMs: number | null }>();
+
+  const degraded = openIncidents.length > 0 || unknown === rows.length || !heartbeat.ok;
   return {
-    ok: openIncidents.length === 0,
+    ok: openIncidents.length === 0 && heartbeat.ok,
     degraded,
-    stats: { green, yellow, red, unknown, openIncidents: openIncidents.length },
-    targets: rows,
-    incidents: openIncidents,
+    // Grabber 同构字段
+    generatedAt: new Date(now).toISOString(),
+    sites: { total: rows.length, green, yellow, unknown, red },
+    sitesDetail: rows.map((r) => ({
+      site: r.target,
+      state: r.state ?? "unknown",
+      consecutiveFail: r.consecutive_fail ?? 0,
+      updatedAt: iso(r.updated_at),
+      lastOkAt: iso(r.last_ok_at),
+      lastFailAt: iso(r.last_fail_at),
+      lastErrorCode: r.last_error_code ?? null,
+      snoozeUntil: iso(r.snooze_until),
+      ignored: false,
+    })),
+    incidents: openIncidents.map((i) => ({
+      id: i.id,
+      site: i.target,
+      level: i.level ?? "P1",
+      kind: i.kind ?? "",
+      errorCode: i.error_code ?? null,
+      since: iso(i.opened_at),
+      summary: i.summary ?? null,
+    })),
+    heartbeat,
+    metrics: { mttrHours: mttrRow?.avgMs != null ? Math.round((mttrRow.avgMs / 3600000) * 10) / 10 : null },
+    // PayOncePDF 追加：发布台账 + 读取侧结果
     releases,
-    probe: { lastAt: lastProbe?.lastAt ?? null, total: lastProbe?.total ?? 0 },
     readSide: { staleTargets: readSide.staleTargets, opened: readSide.opened },
-    generatedAt: Date.now(),
   };
 }

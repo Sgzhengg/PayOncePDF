@@ -16,11 +16,11 @@
 |---|---|---|
 | 数据模型 | `releases / probe_runs / site_status / incidents / orders / licenses / events` | `site-cloudflare/migrations/001_init.sql`（已执行到 D1 `payoncepdf-ops`） |
 | 看板鉴权 | Basic Auth，用户名 `payoncepdf`，密码 `OPS_PASSWORD`；未配置时 503 fail-closed | `site-cloudflare/functions/_middleware.ts` |
-| 健康快照 | `GET /api/health`（`/api/status` 同内容）：`ok / degraded / stats`；读取时自动补跑一次幂等巡检 | `functions/api/health.ts`、`api/_lib/ops_core.ts` |
+| 健康快照 | `GET /api/health`（`/api/status` 同内容）：数据形状对齐 Grabber——`sites / sitesDetail / incidents / heartbeat / metrics`；读取时自动补跑一次幂等巡检 | `functions/api/health.ts`、`api/_lib/ops_core.ts` |
 | R2 对账 | 每次快照用 R2 绑定 head 最新 release 的对象，大小与台账不一致立即开 P1 | `ops_core.ts readSideCheck()` |
-| 停摆兜底 | 任一目标 >24h 无探测记录 → 开 `STALE_PROBE` P1（监控单点哑掉时看板不再假绿） | 同上 |
+| 停摆兜底 | 心跳：只认外部探测机（source='probe'），12h 无心跳 → 看板顶部红色「数据可能已过期」横幅且 degraded（读取侧巡检随访问触发，不算心跳）；任一目标 >24h 无探测记录 → 开 `STALE_PROBE` P1 | 同上 |
 | 探测上报 | `POST /api/probe/ingest`，Bearer `PROBE_TOKEN`；连续 2 次失败开 P1，恢复自动关 | `functions/api/probe/ingest.ts` |
-| 看板 | `/ops`（深色、移动优先）：四数字 stats + 红绿灯 + 事件 + 发布台账 + 探测记录 + 订单/授权（预留）+ 审计日志，60s 自动刷新 | `site-cloudflare/ops.html` + `ops.js` |
+| 看板 | `/ops`：**结构与样式 1:1 对齐 Grabber `site/ops.html`**（深色、sticky 锚点导航、说明卡、心跳横幅、四数字统计、目标卡带「立即自检 / 标记处理 2h」、事件卡带「关闭事件」、60s 自动刷新、toast）；外加发布台账（含登记新版本表单）/ 探测记录 / 订单与授权（预留）/ 审计日志四张表。因站点 CSP `script-src 'self'`，脚本外置 `ops.js`（Grabber 是内联，逻辑同构） | `site-cloudflare/ops.html` + `ops.js` |
 | 一键操作 | `POST /api/ops/recheck`（立即自检）、`snooze`（静音 2h）、`resolve`（手动关事件）、`release`（登记新版本） | `functions/api/ops/*` |
 | 定时探测 | GitHub Actions 每 6h：8 个页面 GET + 直链 HEAD 体积对账 + SUMS 哈希核对 | `scripts/probe_run.mjs` + `.github/workflows/ops-probe.yml` |
 | 告警推送 | `ALERT_WEBHOOK`（可选，企业微信群机器人）；事件开/关时推送 | `ops_core.ts notify()` |

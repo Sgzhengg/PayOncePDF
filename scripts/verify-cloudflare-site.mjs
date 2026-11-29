@@ -354,7 +354,7 @@ export async function checkHttp(base) {
       const body = await r.json().catch(() => ({}));
       add('运维健康端点', r.status === 200 && typeof body.ok === 'boolean',
         r.status === 200
-          ? `ok=${body.ok} degraded=${body.degraded} 事件=${body.stats?.openIncidents ?? '?'}`
+          ? `ok=${body.ok} degraded=${body.degraded} 目标=${body.sites?.total ?? '?'}（正常 ${body.sites?.green ?? '?'} / 异常 ${body.sites?.red ?? '?'}）事件=${body.incidents?.length ?? '?'} 心跳=${body.heartbeat?.ok ? '正常' : '停摆'}`
           : `HTTP ${r.status}`);
     } catch (e) {
       add('运维健康端点', false, `无法读取：${e?.message || e}`);
