@@ -1,3 +1,6 @@
+import { useEffect, useRef, useState } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
+import { openOutputFolder } from "../lib/backend";
 import type { FileItem } from "../lib/params";
 import type { ToolId } from "../lib/types";
 
@@ -23,7 +26,50 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/** #169 右键菜单：文件行的快捷操作。位置受窗口边界约束，点空白处 / Esc 关闭。 */
+interface MenuState {
+  file: FileItem;
+  index: number;
+  x: number;
+  y: number;
+}
+
 export function FileList({ files, tool, onRemove, onMove, onClear }: FileListProps) {
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  // 关闭时机：任意点击 / 滚动 / Esc。capture 阶段监听，避免被行内点击先消费掉。
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); setMenu(null); }
+    };
+    document.addEventListener("pointerdown", close, true);
+    document.addEventListener("wheel", close, true);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", close, true);
+      document.removeEventListener("wheel", close, true);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menu]);
+
+  const onRowContextMenu = (e: ReactMouseEvent<HTMLTableRowElement>, file: FileItem, index: number) => {
+    e.preventDefault();
+    // 菜单贴着光标，但整体不出窗口（菜单约 190×150px，留 16px 余量）。
+    const x = Math.min(e.clientX, window.innerWidth - 206);
+    const y = Math.min(e.clientY, window.innerHeight - 166);
+    setMenu({ file, index, x, y });
+  };
+
+  const openFolder = async () => {
+    if (!menu) return;
+    const note = await openOutputFolder(menu.file.path);
+    if (note) console.info(note); // 预览模式拿不到真实路径，静默即可（菜单本身就不可用）
+    setMenu(null);
+  };
+
   return (
     <section className="filelist" aria-label="文件列表">
       <div className="filelist-header">
@@ -60,7 +106,11 @@ export function FileList({ files, tool, onRemove, onMove, onClear }: FileListPro
           </thead>
           <tbody>
             {files.map((file, index) => (
-              <tr key={file.id}>
+              <tr
+                key={file.id}
+                title="右键可打开所在文件夹、移序或删除"
+                onContextMenu={(e) => onRowContextMenu(e, file, index)}
+              >
                 <td className="cell-index">{index + 1}</td>
                 <td className="cell-name" title={file.path}>
                   <span>{file.name}</span>
@@ -101,6 +151,41 @@ export function FileList({ files, tool, onRemove, onMove, onClear }: FileListPro
           </tbody>
         </table>
       )}
+
+      {menu ? (
+        <div
+          ref={menuRef}
+          className="ctx-menu"
+          role="menu"
+          aria-label={`文件操作：${menu.file.name}`}
+          style={{ left: menu.x, top: menu.y }}
+          // 自身的 pointerdown 不触发全局 close（在 capture 阶段也会先到 document，
+          // 这里 stopPropagation 兜底，保证菜单内点击不闪退）。
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <button type="button" role="menuitem" onClick={() => { void openFolder(); }}>
+            打开所在文件夹
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={menu.index === 0}
+            onClick={() => { onMove(menu.file.id, -1); setMenu(null); }}
+          >上移</button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={menu.index === files.length - 1}
+            onClick={() => { onMove(menu.file.id, 1); setMenu(null); }}
+          >下移</button>
+          <button
+            type="button"
+            role="menuitem"
+            className="ctx-menu-danger"
+            onClick={() => { onRemove(menu.file.id); setMenu(null); }}
+          >从列表移除</button>
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -2039,3 +2039,45 @@ npm test 85/85（新增 tests/device-checkin.test.mjs 4 项：订单号形态判
 `cargo test` 105/105、`tsc --noEmit` 干净、site:verify 线上门禁全绿。
 隐私口径同步：privacy.html（四类请求 + 新增数据披露）、help.html FAQ、CONTRACT.md §3/§11.4、
 README.md；测试设备已解绑还原，生产库无虚假绑定数据。
+
+## 50. 产品深度优化：行内自适应微调 + 扫描件改字 + 性能基准 + UI 余项（2026-11-30）
+
+### 范围
+
+本轮一次做完四项深度优化并全量回归：
+
+1. **F10/F19 行内自适应微调**（`4ae96e6`）：替换文字比原文宽时自动缩字号撑住原行宽
+   （下限 0.62，超出报错不硬塞）。三分支拆分（前缀/替换/后缀）保证阅读顺序与
+   连续编辑闸门不破。cargo 109/109。
+2. **F10 扫描件改字**（`beea993`）：本页无文字层时启用扫描件框选模式——框选区域 →
+   本机 OCR 识别（chi_sim+eng 优先，语言包缺失退回 eng）→ 气泡预填原文 → 覆盖重写。
+   引擎侧 300DPI 区域裁剪 + 背景边缘中位数采样 + 覆盖矩形 + 自适应字号 + 写后读回
+   校验；与 F19 同一套 `*_edited` 连续编辑语义。
+3. **性能实测基准**（`perf_bench`）：release 引擎在标准 100 页文本夹具上实测 8 场景，
+   数字与复现方法落 `docs/perf-benchmarks.md`（打开 0.8ms / 首屏渲染 9.5ms /
+   全文替换 79ms / F19 单处 7.6ms）。
+4. **性能痛点画像**（`docs/perf-pain-points.md`）：启动（主包 348KB/gzip 110KB、
+   DLL 按需加载）、大文件（5000 页硬上限 + 外推数据）、内存（位图生命周期审计）、
+   反馈即时性（输入即所见 + 进度/取消/链式编辑）——四路径均判定无需新增修复，
+   留 2 项观察项。
+5. **UI 余项**（`docs/ui-visual-audit.md`）：`ParamSection` 折叠分组落改字/批注/导出
+   三个面板；文件列表右键菜单（打开所在文件夹/移序/移除）。
+
+### 回归结果
+
+| 项 | 结果 |
+| --- | --- |
+| `cargo test`（引擎全量，含 2 个扫描件 e2e） | **114/114 通过** |
+| `npm run typecheck` | 通过 |
+| `npm test`（12 个契约/回归测试文件） | **93/93 通过** |
+| `npm run build`（tsc 严格 + vite 生产构建） | 通过，主包 348KB（gzip 110KB） |
+| `cargo run --release --bin perf_bench` | 8 场景全过（断言生效验证） |
+
+### 扫描件改字关键修复
+
+- e2e 夹具：Pages 字典必须 `doc.objects.insert(pages_id, …)` + `doc.trailer.set("Root", …)`
+  （此前 `add_object` 新建 id 导致 PDFium `FormatError`）。
+- PDFium 怪癖 1：`FPDFTextObj_SetFontSize` 后 bounds 缓存不刷新 → 宽度按
+  `w0 × scale` 线性推算，保存后从文件重读实测验证。
+- PDFium 怪癖 2：内容生成会把后继对象前导空格吸收进前一对象 → 替换对象文本
+  不以空白开头，尾部空白并入替换对象。

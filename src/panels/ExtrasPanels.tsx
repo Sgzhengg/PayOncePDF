@@ -8,6 +8,7 @@ import {
   SelectField,
   TextField,
 } from "../components/Field";
+import { ParamSection } from "../components/ParamSection";
 import { PDF_FILTERS, pickSave } from "../lib/backend";
 import type {
   AnnotateParams,
@@ -52,29 +53,31 @@ export function EditPanel({ value, onChange, fileCount }: PanelProps<EditParams>
         placeholder="新文字（可留空表示删除）"
         hint="中文可用：沿用原 PDF 字体写入；若原字体缺字形会明确报错，绝不写乱码。"
       />
-      <CheckboxField
-        label="区分大小写"
-        checked={value.matchCase}
-        onChange={(v) => onChange({ matchCase: v })}
-      />
-      <CheckboxField
-        label="全词匹配"
-        checked={value.wholeWord}
-        onChange={(v) => onChange({ wholeWord: v })}
-        hint="只匹配被空白或标点包围的完整词。"
-      />
-      <TextField
-        label="页码范围"
-        value={value.pages}
-        onChange={(v) => onChange({ pages: v })}
-        placeholder="留空 = 全部页，如 1-3,5"
-      />
-      <TextField
-        label="加密文件密码"
-        value={value.password}
-        onChange={(v) => onChange({ password: v })}
-        placeholder="留空表示无密码"
-      />
+      <ParamSection id="edit-advanced" title="高级选项" hint="大小写 / 全词 / 页码范围 / 密码">
+        <CheckboxField
+          label="区分大小写"
+          checked={value.matchCase}
+          onChange={(v) => onChange({ matchCase: v })}
+        />
+        <CheckboxField
+          label="全词匹配"
+          checked={value.wholeWord}
+          onChange={(v) => onChange({ wholeWord: v })}
+          hint="只匹配被空白或标点包围的完整词。"
+        />
+        <TextField
+          label="页码范围"
+          value={value.pages}
+          onChange={(v) => onChange({ pages: v })}
+          placeholder="留空 = 全部页，如 1-3,5"
+        />
+        <TextField
+          label="加密文件密码"
+          value={value.password}
+          onChange={(v) => onChange({ password: v })}
+          placeholder="留空表示无密码"
+        />
+      </ParamSection>
       <PathField
         label="输出文件"
         value={value.output}
@@ -125,35 +128,37 @@ export function AnnotatePanel({ value, onChange, fileCount }: PanelProps<Annotat
         placeholder="#FFD54F"
         hint="#RRGGBB 格式。"
       />
-      <TextField
-        label="作者"
-        value={value.author}
-        onChange={(v) => onChange({ author: v })}
-        placeholder="可留空"
-      />
-      <TextField
-        label="备注内容"
-        value={value.note}
-        onChange={(v) => onChange({ note: v })}
-        placeholder="写在注解 /Contents 里"
-      />
-      <CheckboxField
-        label="区分大小写"
-        checked={value.matchCase}
-        onChange={(v) => onChange({ matchCase: v })}
-      />
-      <TextField
-        label="页码范围"
-        value={value.pages}
-        onChange={(v) => onChange({ pages: v })}
-        placeholder="留空 = 全部页，如 1-3,5"
-      />
-      <TextField
-        label="加密文件密码"
-        value={value.password}
-        onChange={(v) => onChange({ password: v })}
-        placeholder="留空表示无密码"
-      />
+      <ParamSection id="annotate-advanced" title="高级选项" hint="作者 / 备注 / 大小写 / 页码 / 密码">
+        <TextField
+          label="作者"
+          value={value.author}
+          onChange={(v) => onChange({ author: v })}
+          placeholder="可留空"
+        />
+        <TextField
+          label="备注内容"
+          value={value.note}
+          onChange={(v) => onChange({ note: v })}
+          placeholder="写在注解 /Contents 里"
+        />
+        <CheckboxField
+          label="区分大小写"
+          checked={value.matchCase}
+          onChange={(v) => onChange({ matchCase: v })}
+        />
+        <TextField
+          label="页码范围"
+          value={value.pages}
+          onChange={(v) => onChange({ pages: v })}
+          placeholder="留空 = 全部页，如 1-3,5"
+        />
+        <TextField
+          label="加密文件密码"
+          value={value.password}
+          onChange={(v) => onChange({ password: v })}
+          placeholder="留空表示无密码"
+        />
+      </ParamSection>
       <PathField
         label="输出文件"
         value={value.output}
@@ -363,18 +368,20 @@ export function ExportPanel({ value, onChange, fileCount }: PanelProps<ExportPar
         onChange={changeFormat}
         hint="OOXML 由本机直接生成（ZIP+XML），不上传、不调用云端服务。"
       />
-      <TextField
-        label="页码范围"
-        value={value.pages}
-        onChange={(v) => onChange({ pages: v })}
-        placeholder="留空 = 全部页，如 1-3,5"
-      />
-      <TextField
-        label="加密文件密码"
-        value={value.password}
-        onChange={(v) => onChange({ password: v })}
-        placeholder="留空表示无密码"
-      />
+      <ParamSection id="export-advanced" title="高级选项" hint="页码范围 / 密码">
+        <TextField
+          label="页码范围"
+          value={value.pages}
+          onChange={(v) => onChange({ pages: v })}
+          placeholder="留空 = 全部页，如 1-3,5"
+        />
+        <TextField
+          label="加密文件密码"
+          value={value.password}
+          onChange={(v) => onChange({ password: v })}
+          placeholder="留空表示无密码"
+        />
+      </ParamSection>
       <PathField
         label="输出文件"
         value={value.output}
