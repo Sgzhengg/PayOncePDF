@@ -9,6 +9,7 @@ pub mod ocr;
 pub mod pdf;
 pub mod qpdf;
 pub mod render;
+pub mod scanned;
 pub mod sidecar;
 
 use crate::error::{AppError, AppResult};

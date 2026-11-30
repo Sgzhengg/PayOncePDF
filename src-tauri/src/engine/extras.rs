@@ -228,7 +228,7 @@ fn with_unrotated<T>(
     result
 }
 
-fn pdf_error(e: PdfiumError) -> AppError {
+pub(crate) fn pdf_error(e: PdfiumError) -> AppError {
     let s = e.to_string().to_ascii_lowercase();
     if s.contains("password") {
         AppError::bad_password("密码不正确")
@@ -632,7 +632,7 @@ fn fit_scale(old_width: f32, new_width: f32) -> Option<(f32, bool)> {
 }
 
 /// 对象墨迹宽度（pt）。对象级 bounds 是四点框，正文文本恒为轴对齐。
-fn ink_width(obj: &PdfPageObject<'_>) -> Option<f32> {
+pub(crate) fn ink_width(obj: &PdfPageObject<'_>) -> Option<f32> {
     let b = obj.bounds().ok()?;
     Some(b.right().value - b.left().value)
 }

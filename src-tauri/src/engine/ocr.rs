@@ -15,13 +15,13 @@ use std::process::Command;
 /// Windows 不接受正斜杠，会误报 E1006「语言包缺失」。传给外部工具前去掉前缀，
 /// 路径本身仍然指向同一目录（普通 Win32 绝对路径）。F21 自检首次运行发现此问题。
 #[cfg(target_os = "windows")]
-fn tessdata_arg_for_external(p: &Path) -> PathBuf {
+pub(crate) fn tessdata_arg_for_external(p: &Path) -> PathBuf {
     let raw = p.to_string_lossy();
     PathBuf::from(raw.strip_prefix(r"\\?\").unwrap_or(raw.as_ref()))
 }
 
 #[cfg(not(target_os = "windows"))]
-fn tessdata_arg_for_external(p: &Path) -> PathBuf {
+pub(crate) fn tessdata_arg_for_external(p: &Path) -> PathBuf {
     p.to_path_buf()
 }
 

@@ -61,6 +61,8 @@ pub fn run() {
             commands::jobs::batch_run,
             commands::extras::replace_text,
             commands::extras::edit_text_at_rect,
+            commands::extras::ocr_region,
+            commands::extras::edit_scanned_region,
             commands::extras::annotate_pdf,
             commands::extras::manage_pages,
             commands::extras::decorate_pdf,

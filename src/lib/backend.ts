@@ -19,14 +19,17 @@ import type {
   LicenseState,
   MergeRequest,
   OcrLanguageInfo,
+  OcrRegionRequest,
   PdfInfo,
   PageTextLayout,
   PreviewImage,
   OcrRequest,
+  RegionOcr,
   PageOpsRequest,
   ProgressEvent,
   RectEditRequest,
   RedactRequest,
+  ScannedEditRequest,
   ShareRequest,
   SignRequest,
   SplitRequest,
@@ -55,6 +58,8 @@ export const COMMANDS = {
   batch: "batch_run",
   editText: "replace_text",
   editTextAtRect: "edit_text_at_rect",
+  ocrRegion: "ocr_region",
+  editScannedRegion: "edit_scanned_region",
   annotate: "annotate_pdf",
   pageOps: "manage_pages",
   decorate: "decorate_pdf",
@@ -97,6 +102,7 @@ export type CommandPayload =
   | BatchRequest
   | EditTextRequest
   | RectEditRequest
+  | ScannedEditRequest
   | AnnotateRequest
   | PageOpsRequest
   | DecorateRequest
@@ -686,5 +692,19 @@ export async function getPageTextLayout(
     file,
     page,
     password: password ?? null,
+  });
+}
+
+/**
+ * F10 扫描件改字·第一步：框选区域 OCR（词级框 + 行结构文本）。
+ * 同步查询命令：300DPI 内存渲染 + tesseract 识别，不落盘、不联网；
+ * 浏览器预览返回 null（不伪造识别结果）。
+ */
+export async function ocrRegion(payload: OcrRegionRequest): Promise<RegionOcr | null> {
+  if (!IS_TAURI) return null;
+  return tauriInvoke<RegionOcr>(COMMANDS.ocrRegion, {
+    ...payload,
+    password: payload.password ?? null,
+    languages: payload.languages ?? null,
   });
 }

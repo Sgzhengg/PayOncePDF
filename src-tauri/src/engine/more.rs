@@ -49,7 +49,7 @@ pub fn system_cjk_font() -> AppResult<PathBuf> {
         })
 }
 
-fn cjk_font_token(doc: &mut PdfDocument<'_>) -> AppResult<PdfFontToken> {
+pub(crate) fn cjk_font_token(doc: &mut PdfDocument<'_>) -> AppResult<PdfFontToken> {
     let font_path = system_cjk_font()?;
     doc.fonts_mut()
         .load_true_type_from_file(&font_path, true)

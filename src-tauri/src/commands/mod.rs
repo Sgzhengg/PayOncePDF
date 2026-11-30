@@ -198,6 +198,43 @@ pub struct RectEditRequest {
     pub in_place: bool,
 }
 
+/// F10 扫描件改字·识别：框选区域 OCR（词级框 + 行结构文本），供前端预填原文。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OcrRegionRequest {
+    pub file: String,
+    #[serde(default)]
+    pub password: Option<String>,
+    pub page: u32,
+    pub left: f32,
+    pub bottom: f32,
+    pub right: f32,
+    pub top: f32,
+    /// OCR 语言（默认 eng；中文扫描件传 ["chi_sim","eng"]）。
+    #[serde(default)]
+    pub languages: Option<Vec<String>>,
+}
+
+/// F10 扫描件改字·覆盖重写：背景色矩形覆盖 + 新文字（自适应字号）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScannedEditRequest {
+    pub job_id: String,
+    pub file: String,
+    #[serde(default)]
+    pub password: Option<String>,
+    pub output: String,
+    pub page: u32,
+    pub left: f32,
+    pub bottom: f32,
+    pub right: f32,
+    pub top: f32,
+    pub replace: String,
+    /// 连续编辑语义同 RectEditRequest.in_place。
+    #[serde(default)]
+    pub in_place: bool,
+}
+
 /// F11 批注：按查找文字生成标准 PDF 注解字典。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

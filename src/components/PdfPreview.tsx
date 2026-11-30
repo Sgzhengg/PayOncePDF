@@ -4,6 +4,7 @@ import {
   IS_TAURI,
   getPageTextLayout,
   getPdfInfo,
+  ocrRegion,
   renderPagePreview,
 } from "../lib/backend";
 import type {
@@ -11,6 +12,7 @@ import type {
   PageTextLayout,
   PdfInfo,
   PreviewImage,
+  RegionOcr,
   SelectionAction,
   SelectionTool,
 } from "../lib/types";
@@ -38,6 +40,8 @@ interface PdfPreviewProps {
   onApplySelection?: (action: SelectionAction) => void;
   /** F19：按框选矩形直接改这一处（按坐标定位，不做全文查找）。 */
   onRectEdit?: (req: RectEditSelection) => void;
+  /** F10 扫描件改字：框选区域 → 覆盖重写（本页无文字层时启用）。 */
+  onScannedEdit?: (req: ScannedEditSelection) => void;
   /** 任务成功后预览的是输出文件，不是输入文件。 */
   resultMode?: boolean;
   /**
@@ -62,6 +66,15 @@ export interface RectEditSelection {
   replace: string;
   /** 预览到的文字，仅在用户没手动改写选中文字时下发（用于发现错位）。 */
   expected?: string;
+}
+
+/** F10 扫描件改字请求：rect 为 PDF pt、左下原点。 */
+export interface ScannedEditSelection {
+  page: number;
+  rect: RectPt;
+  replace: string;
+  /** 区域 OCR 识别出的原文（仅展示用，不参与定位）。 */
+  original?: string;
 }
 
 type AnnotKind = NonNullable<SelectionAction["kind"]>;
@@ -113,6 +126,7 @@ export function PdfPreview({
   onUsePage,
   onApplySelection,
   onRectEdit,
+  onScannedEdit,
   reloadToken = 0,
   resultMode = false,
   selectableInResult = false,
@@ -140,6 +154,10 @@ export function PdfPreview({
   const [replaceValue, setReplaceValue] = useState("");
   // F19 宽度溢出预警：用户确认过「仍要改」后才放行，选区或替换文字一变就重置。
   const [overflowAck, setOverflowAck] = useState(false);
+  // F10 扫描件改字：无文字层页面上的框选 → OCR 识别 → 覆盖重写。
+  const [scannedOcr, setScannedOcr] = useState<RegionOcr | null>(null);
+  const [scannedLoading, setScannedLoading] = useState(false);
+  const [scannedError, setScannedError] = useState<string | null>(null);
   const [annotKind, setAnnotKind] = useState<AnnotKind>("highlight");
   const wrapRef = useRef<HTMLDivElement | null>(null);
   // F10 体验化：页面位图与「输入即所见」叠加画布
@@ -217,6 +235,9 @@ export function PdfPreview({
     setDrag(null);
     setSelRect(null);
     setTextOverride(null);
+    setScannedOcr(null);
+    setScannedError(null);
+    setScannedLoading(false);
     if (!canPreview || !filePath) return () => { alive = false; };
     setLayoutLoading(true);
     getPageTextLayout(filePath, page, passwordQuery || undefined)
@@ -255,6 +276,17 @@ export function PdfPreview({
     selectableInResult,
   });
 
+  // F10 扫描件模式：无文字层（扫描件/纯图片页），但页面尺寸齐全 → 允许框出一块
+  // 区域做「识别 + 覆盖重写」。连续编辑语义与 F19 相同：只有本会话产出的
+  // `*_edited` 结果文件允许继续框选。
+  const scannedSelectable =
+    canPreview &&
+    Boolean(image) &&
+    Boolean(layout) &&
+    !layoutLoading &&
+    (resultMode ? selectableInResult : true);
+  const scannedMode = scannedSelectable && Boolean(layout && !layout.hasTextLayer);
+
   const localPoint = (e: ReactPointerEvent<HTMLDivElement>) => {
     const rect = wrapRef.current?.getBoundingClientRect();
     if (!rect) return null;
@@ -267,7 +299,7 @@ export function PdfPreview({
   };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!canSelect) return;
+    if (!canSelect && !scannedMode) return;
     const p = localPoint(e);
     if (!p) return;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -275,6 +307,8 @@ export function PdfPreview({
     setSelRect(null);
     setTextOverride(null);
     setOverflowAck(false);
+    setScannedOcr(null);
+    setScannedError(null);
     setDrag({ startX: p.x, startY: p.y, endX: p.x, endY: p.y });
   };
 
@@ -294,6 +328,8 @@ export function PdfPreview({
       setHits([]);
       setSelRect(null);
       setOverflowAck(false);
+      setScannedOcr(null);
+      setScannedError(null);
       setDrag(null);
       return;
     }
@@ -301,6 +337,15 @@ export function PdfPreview({
       drag.startX, drag.startY, p.x, p.y,
       p.w, p.h, layout.pageWidthPt, layout.pageHeightPt,
     );
+    if (scannedMode) {
+      // 扫描件没有字符可命中：只留矩形，等用户点「识别这块文字」。
+      setHits([]);
+      setSelRect(rect);
+      setScannedOcr(null);
+      setScannedError(null);
+      setDrag(null);
+      return;
+    }
     setHits(hitCharIndices(layout.chars, rect));
     setSelRect(rect);
     setOverflowAck(false);
@@ -357,12 +402,67 @@ export function PdfPreview({
     setTextOverride(null);
     setReplaceValue("");
     setOverflowAck(false);
+    setScannedOcr(null);
+    setScannedError(null);
   };
+
+  // F10 扫描件：框选区域 → OCR 识别（词级框 + 行结构文本），预填「原文」展示。
+  // 优先中英双语（中文扫描件是主场景）；语言包缺失时退回纯英文重试一次。
+  const runScannedOcr = async () => {
+    if (!scannedMode || !filePath || !selRect || !layout) return;
+    setScannedLoading(true);
+    setScannedError(null);
+    setScannedOcr(null);
+    const base = {
+      file: filePath,
+      page: layout.page,
+      left: selRect.left,
+      bottom: selRect.bottom,
+      right: selRect.right,
+      top: selRect.top,
+      ...(passwordQuery ? { password: passwordQuery } : {}),
+    };
+    try {
+      let result: RegionOcr | null = null;
+      try {
+        result = await ocrRegion({ ...base, languages: ["chi_sim", "eng"] });
+      } catch {
+        // 中英双语包缺失 → 退回纯英文再试一次
+        result = await ocrRegion(base);
+      }
+      if (!result) {
+        setScannedError("预览模式不支持识别（不调用本地引擎）");
+        return;
+      }
+      setScannedOcr(result);
+    } catch (e) {
+      const err = e as Partial<AppError>;
+      setScannedError(err?.message ?? "识别失败，请重试");
+    } finally {
+      setScannedLoading(false);
+    }
+  };
+
+  // F10 扫描件：覆盖重写。后台会采样背景色盖掉原字、写入新文字（超宽自动缩字号），
+  // 并做写后读回校验；连续编辑语义与 F19 相同。
+  const applyScannedEdit = () => {
+    if (!scannedMode || !selRect || !layout || !onScannedEdit) return;
+    if (replaceValue.length === 0) return;
+    onScannedEdit({
+      page: layout.page,
+      rect: selRect,
+      replace: replaceValue,
+      ...(scannedOcr?.text ? { original: scannedOcr.text } : {}),
+    });
+  };
+
+  const scannedReady =
+    scannedMode && Boolean(selRect) && replaceValue.length > 0 && Boolean(onScannedEdit);
 
   // 气泡出现后自动聚焦替换输入框，键盘流：输入 → Enter 执行 / Esc 取消。
   useEffect(() => {
-    if (hasSelection) bubbleInputRef.current?.focus();
-  }, [hasSelection]);
+    if (hasSelection || (scannedMode && selRect)) bubbleInputRef.current?.focus();
+  }, [hasSelection, scannedMode, selRect]);
 
   // F10 体验化：输入即所见。把页面位图画到叠加画布 → 采样背景色擦掉选区原文 →
   // 按命中字符高度推字号、按估算压字距，把替换文字就地画回去。
@@ -551,7 +651,7 @@ export function PdfPreview({
       <div className="viewer-canvas">
         {canPreview && image ? (
           <div
-            className={`viewer-page-wrap${canSelect ? " viewer-page-wrap-selectable" : ""}`}
+            className={`viewer-page-wrap${canSelect || scannedMode ? " viewer-page-wrap-selectable" : ""}`}
             ref={wrapRef}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
@@ -640,6 +740,74 @@ export function PdfPreview({
                 ) : null}
               </div>
             ) : null}
+            {/* F10 扫描件气泡：本页无文字层 → 框选区域 → 识别 → 覆盖重写。
+                与 F19 气泡互斥：scannedMode 时 canSelect 必为 false。 */}
+            {scannedMode && selRect && layout ? (
+              <div
+                className={`viewer-edit-bubble${(selRect.top / layout.pageHeightPt) > 0.82 ? " bubble-below" : ""}`}
+                style={{
+                  left: `min(${((selRect.left / layout.pageWidthPt) * 100).toFixed(2)}%, calc(100% - 300px))`,
+                  top: `${(((layout.pageHeightPt - selRect.top) / layout.pageHeightPt) * 100).toFixed(2)}%`,
+                }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerUp={(e) => e.stopPropagation()}
+              >
+                <div className="viewer-edit-bubble-orig">
+                  <span className="viewer-edit-bubble-tag">扫描件</span>
+                  {scannedLoading ? (
+                    <span className="viewer-edit-bubble-text">正在本机识别…</span>
+                  ) : scannedError ? (
+                    <span className="viewer-sel-warn">{scannedError}</span>
+                  ) : scannedOcr ? (
+                    <span className="viewer-edit-bubble-text" title={scannedOcr.text}>
+                      {scannedOcr.text.length > 0 ? scannedOcr.text : "（区域里没识别出文字）"}
+                    </span>
+                  ) : (
+                    <span className="viewer-edit-bubble-text">本页没有文字层，先识别这块区域</span>
+                  )}
+                </div>
+                <input
+                  ref={bubbleInputRef}
+                  className="viewer-edit-bubble-input"
+                  aria-label="扫描件替换输入"
+                  placeholder="输入覆盖后的文字"
+                  value={replaceValue}
+                  onChange={(e) => {
+                    setReplaceValue(e.target.value);
+                    setOverflowAck(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") { e.preventDefault(); applyScannedEdit(); }
+                    else if (e.key === "Escape") { e.preventDefault(); clearSelection(); }
+                  }}
+                />
+                <div className="viewer-edit-bubble-foot">
+                  <button
+                    type="button"
+                    className="viewer-btn"
+                    disabled={scannedLoading}
+                    title="识别框选区域里的文字（本机 OCR，不上传）"
+                    onClick={() => { void runScannedOcr(); }}
+                  >{scannedOcr ? "重新识别" : "识别这块文字"}</button>
+                  <button
+                    type="button"
+                    className="viewer-btn viewer-btn-accent"
+                    disabled={!scannedReady || scannedLoading}
+                    title="背景色盖掉原字，写入新文字（Enter）"
+                    onClick={applyScannedEdit}
+                  >覆盖重写 ⏎</button>
+                  <button
+                    type="button"
+                    className="viewer-btn"
+                    title="取消本次选区（Esc）"
+                    onClick={clearSelection}
+                  >Esc</button>
+                </div>
+                {scannedOcr ? (
+                  <span className="viewer-sel-note">识别结果仅作参考：覆盖重写按框选矩形执行，超宽会自动缩字号。</span>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         ) : canPreview ? (
           <div className="viewer-paper viewer-paper-loading" aria-live="polite">
@@ -677,8 +845,20 @@ export function PdfPreview({
           <span className="viewer-sel-warn">文字层不可用：{layoutError}</span>
         ) : layoutLoading ? (
           <span className="viewer-sel-note">正在读取本页文字位置…</span>
-        ) : layout && !layout.hasTextLayer ? (
+        ) : layout && !layout.hasTextLayer && !scannedMode ? (
           <span className="viewer-sel-warn">{layout.unsupportedReason ?? "本页不支持框选"}</span>
+        ) : scannedMode ? (
+          scannedOcr ? (
+            <span className="viewer-sel-note">
+              识别完成。在上方输入覆盖后的文字，点「覆盖重写」：背景色盖掉原字、新文字写在原位置，超宽自动缩字号。
+            </span>
+          ) : scannedLoading ? (
+            <span className="viewer-sel-note">正在本机识别框选区域…（扫描件 OCR 较慢，几秒内完成）</span>
+          ) : (
+            <span className="viewer-sel-note">
+              本页是扫描件（无文字层）：在页面上框出一块文字区域，点气泡里的「识别这块文字」预览原文，再填入覆盖后的文字执行「覆盖重写」。结果另存，原文件不变。
+            </span>
+          )
         ) : !canSelect ? (
           <span className="viewer-sel-note">页面渲染后可拖选文字。</span>
         ) : !hasSelection ? (
@@ -795,7 +975,7 @@ export function PdfPreview({
         <span>{canPreview ? `第 ${page} / ${pages || "—"} 页` : "尚未加载页面"}</span>
         <span>纸张 {paperMm}</span>
         <span>{dpi} DPI</span>
-        <span>{canSelect ? "可框选文字" : "框选不可用"}</span>
+        <span>{canSelect ? "可框选文字" : scannedMode ? "扫描件改字" : "框选不可用"}</span>
         <span className="viewer-local">本机渲染 · 文件不上传</span>
       </footer>
     </section>

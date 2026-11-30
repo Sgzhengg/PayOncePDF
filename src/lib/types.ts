@@ -464,3 +464,50 @@ export interface SelectionAction {
   replace?: string;
   kind?: "highlight" | "underline" | "strikeout" | "squiggly" | "note";
 }
+
+// ---- F10 扫描件改字（OCR 识别 + 区域覆盖重写）--------------------------------
+
+/** OCR 识别出的词框（PDF pt、左下原点），供前端标注识别结果。 */
+export interface RegionWord {
+  text: string;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** 框选区域 OCR 结果：text 按行结构拼接，供编辑气泡预填「原文」。 */
+export interface RegionOcr {
+  page: number;
+  text: string;
+  words: RegionWord[];
+}
+
+/** 框选区域识别请求（同步查询命令，不占导出授权）。 */
+export interface OcrRegionRequest {
+  file: string;
+  password?: string;
+  page: number;
+  left: number;
+  bottom: number;
+  right: number;
+  top: number;
+  /** 默认 eng；中文扫描件传 ["chi_sim","eng"]。 */
+  languages?: string[];
+}
+
+/** 扫描件区域覆盖重写（任务命令，走 execute 外壳 + 原子提交 + 写后读回校验）。 */
+export interface ScannedEditRequest {
+  jobId: string;
+  file: string;
+  password?: string;
+  output: string;
+  page: number;
+  left: number;
+  bottom: number;
+  right: number;
+  top: number;
+  replace: string;
+  /** 连续编辑：确认输出是本会话自己生成的 *_edited 结果时才置真。 */
+  inPlace?: boolean;
+}

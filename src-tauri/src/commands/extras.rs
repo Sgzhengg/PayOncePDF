@@ -2,8 +2,8 @@
 //! 临时目录、进度/结束事件、原子提交、本地日志），不绕过任何既有安全约束。
 
 use crate::commands::{
-    AnnotateRequest, DecorateRequest, EditTextRequest, ExportRequest, JobResult, PageOpsRequest,
-    RectEditRequest,
+    AnnotateRequest, DecorateRequest, EditTextRequest, ExportRequest, JobResult, OcrRegionRequest,
+    PageOpsRequest, RectEditRequest, ScannedEditRequest,
 };
 use crate::commands::jobs::{ctx_new, execute, p2s};
 use crate::engine::{extras, more, qpdf, render};
@@ -75,6 +75,86 @@ pub(crate) fn require_file(path: &str) -> AppResult<PathBuf> {
         return Err(AppError::parse(format!("输入文件不存在：{}", path)));
     }
     Ok(p)
+}
+
+// ---------------------------------------------------------------------------
+// F10 扫描件改字：区域识别 + 覆盖重写
+// ---------------------------------------------------------------------------
+
+/// 同步命令：框选区域 OCR。单页单区域渲染 + 一次 tesseract 调用，秒级完成。
+#[tauri::command]
+pub fn ocr_region(payload: OcrRegionRequest, app: AppHandle) -> Result<crate::engine::scanned::RegionOcr, AppError> {
+    let input = require_file(&payload.file)?;
+    let rect = (
+        payload.left.min(payload.right),
+        payload.bottom.min(payload.top),
+        payload.left.max(payload.right),
+        payload.bottom.max(payload.top),
+    );
+    let tmp_dir = state::temp_dir_for(&format!("ocr-region-{}", std::process::id()));
+    std::fs::create_dir_all(&tmp_dir).ok();
+    let pdfium = render::load_pdfium(&app)?;
+    let langs = payload.languages.clone().unwrap_or_else(|| vec!["eng".to_string()]);
+    crate::engine::scanned::ocr_region(
+        &app,
+        pdfium,
+        &input,
+        payload.password.as_deref(),
+        payload.page,
+        rect,
+        &tmp_dir,
+        &langs,
+    )
+}
+
+/// 任务命令：扫描件区域覆盖重写（背景色矩形 + 新文字，自适应字号）。
+#[tauri::command]
+pub fn edit_scanned_region(payload: ScannedEditRequest, app: AppHandle) -> Result<JobResult, AppError> {
+    let job_id = payload.job_id.clone();
+    execute(&app, &job_id, "editScannedRegion", move |app, jid, flag| {
+        let input = require_file(&payload.file)?;
+        let tmp_dir = state::temp_dir_for(jid);
+        let tmp_out = tmp_dir.join("scan_edited.pdf");
+        let ctx = ctx_new(app, jid, flag, true);
+        let pdfium = render::load_pdfium(app)?;
+        let rect = (
+            payload.left.min(payload.right),
+            payload.bottom.min(payload.top),
+            payload.left.max(payload.right),
+            payload.bottom.max(payload.top),
+        );
+        let outcome = crate::engine::scanned::patch_region(
+            &ctx,
+            pdfium,
+            &input,
+            payload.password.as_deref(),
+            payload.page,
+            rect,
+            &payload.replace,
+            &tmp_out,
+        )?;
+        let (_, out_str) = if payload.in_place {
+            commit_one_chained(&input, &payload.output, &tmp_out)?
+        } else {
+            commit_one(&input, &payload.output, &tmp_out)?
+        };
+        let fit_note = if (outcome.fit_scale - 1.0).abs() > 1e-6 {
+            format!(
+                "；新文字已自动缩字号至 {:.0}% 以撑住区域宽度",
+                outcome.fit_scale * 100.0
+            )
+        } else {
+            String::new()
+        };
+        Ok(JobResult::ok(
+            jid,
+            vec![out_str],
+            format!(
+                "已覆盖并写入第 {} 页的扫描件区域（背景色 {}）{}。原扫描图像未改动，新文字进了文本层，可直接复制/搜索。原文件未改动，可继续框选别处接着改。",
+                outcome.page, outcome.background, fit_note
+            ),
+        ))
+    })
 }
 
 // ---------------------------------------------------------------------------

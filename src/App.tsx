@@ -19,6 +19,7 @@ import type {
   ProgressEvent,
   RectEditRequest,
   RedactRequest,
+  ScannedEditRequest,
   SelectionAction,
   ShareRequest,
   SignRequest,
@@ -60,7 +61,7 @@ import type { FileItem, InputItem, ParamsState } from "./lib/params";
 import { isRealPath, loadRecent, pushRecent, saveRecent } from "./lib/recent";
 import type { RecentFile } from "./lib/recent";
 import { PdfPreview } from "./components/PdfPreview";
-import type { RectEditSelection } from "./components/PdfPreview";
+import type { RectEditSelection, ScannedEditSelection } from "./components/PdfPreview";
 import { Sidebar } from "./components/Sidebar";
 import type { DialogView } from "./components/Sidebar";
 import { PreviewBanner } from "./components/PreviewBanner";
@@ -827,6 +828,45 @@ export default function App() {
     [files, license, resultFile],
   );
 
+  /**
+   * F10 扫描件改字：框选区域覆盖重写。与 F19 共用 execute() 外壳、授权、
+   * 原子提交、写后读回校验与 *_edited 连续编辑语义；引擎侧由 scanned::patch_region
+   * 负责背景采样、覆盖与自适应字号。
+   */
+  const runScannedEdit = useCallback(
+    async (sel: ScannedEditSelection) => {
+      const src = resultFile?.path ?? files[0]?.path;
+      if (!src) {
+        setStatusText("请先添加一个 PDF 文件");
+        return;
+      }
+      if (sel.replace.length === 0) {
+        setStatusText("请先填入覆盖后的文字");
+        return;
+      }
+      const inPlace = ownEditedRef.current.has(src);
+      const outs = await startJob((jobId) => {
+        const payload: ScannedEditRequest = {
+          jobId,
+          file: src,
+          output: chainedOutputPath(src, ownEditedRef.current),
+          ...(inPlace ? { inPlace: true } : {}),
+          page: sel.page,
+          left: sel.rect.left,
+          bottom: sel.rect.bottom,
+          right: sel.rect.right,
+          top: sel.rect.top,
+          replace: sel.replace,
+        };
+        return { cmd: COMMANDS.editScannedRegion, payload };
+      }, { keepPreview: true, chainableResult: true });
+      const made = outs?.[0];
+      if (made) ownEditedRef.current.add(made);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [files, license, resultFile],
+  );
+
   const cancel = async () => {
     const jobId = jobIdRef.current;
     if (!jobId) return;
@@ -1138,6 +1178,7 @@ export default function App() {
             }}
             onApplySelection={applySelection}
             onRectEdit={runRectEdit}
+            onScannedEdit={runScannedEdit}
             onUsePage={(n) => {
               const tool = activeTool as keyof ParamsState;
               const cur = params[tool] as unknown as Record<string, unknown> | undefined;
