@@ -441,6 +441,13 @@ jobs:
       MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
       MACOS_KEYCHAIN_PASSWORD: ${{ secrets.MACOS_KEYCHAIN_PASSWORD }}
       MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+      # MAS（Mac App Store）渠道专用（#167，docs/mac-port-plan.md §3）：
+      # Apple Distribution 签 .app（沙盒 entitlements），Installer 身份签 .pkg。
+      # 未配置时 MAS 打包整段跳过（direct dmg 照常产出）。
+      MACOS_DIST_CERT_P12: ${{ secrets.MACOS_DIST_CERT_P12 }}
+      MACOS_DIST_CERT_PASSWORD: ${{ secrets.MACOS_DIST_CERT_PASSWORD }}
+      MACOS_APP_SIGN_IDENTITY: ${{ secrets.MACOS_APP_SIGN_IDENTITY }}
+      MACOS_PKG_SIGN_IDENTITY: ${{ secrets.MACOS_PKG_SIGN_IDENTITY }}
       APPLE_ID: ${{ secrets.APPLE_ID }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
@@ -575,6 +582,137 @@ jobs:
         with:
           name: payoncepdf-universal-apple-darwin
           path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/**
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # 2b) MAS（Mac App Store）沙盒版 .pkg（#167 双渠道，docs/mac-port-plan.md §3）
+  #
+  # 复用 universal .app（同一份二进制：store 版是运行时探测 _MASReceipt，
+  # 不需要单独构建），重签为 Apple Distribution + MAS 沙盒 entitlements，
+  # productbuild 打 .pkg。上传 App Store Connect 由人工经 Transporter 执行
+  # （本 workflow 永不自动提审）。凭据未配置 → 整段跳过，dmg 渠道不受影响。
+  # 注意：
+  #   - Apple Distribution 与 Developer ID 是两把证书；重签必须在 .app 副本上做，
+  #     不能污染 direct 渠道的 Developer ID 签名。
+  #   - MAS 版不公证（提审本身就是 Apple 的门禁），不走 notarytool。
+  #   - entitlements 在仓库 src-tauri/entitlements/Entitlements-MAS.plist。
+  # ---------------------------------------------------------------------------
+  mas:
+    name: MAS sandbox .pkg (store channel)
+    needs: build
+    runs-on: macos-14
+    env:
+      MACOS_DIST_CERT_P12: ${{ secrets.MACOS_DIST_CERT_P12 }}
+      MACOS_DIST_CERT_PASSWORD: ${{ secrets.MACOS_DIST_CERT_PASSWORD }}
+      MACOS_KEYCHAIN_PASSWORD: ${{ secrets.MACOS_KEYCHAIN_PASSWORD }}
+      MACOS_APP_SIGN_IDENTITY: ${{ secrets.MACOS_APP_SIGN_IDENTITY }}
+      MACOS_PKG_SIGN_IDENTITY: ${{ secrets.MACOS_PKG_SIGN_IDENTITY }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 判定 MAS 签名方式
+        shell: bash
+        run: |
+          if [ -n "$MACOS_DIST_CERT_P12" ] && [ -n "$MACOS_DIST_CERT_PASSWORD" ] && [ -n "$MACOS_KEYCHAIN_PASSWORD" ]; then
+            echo "MAS_CAN_SIGN=true" >> "$GITHUB_ENV"
+          else
+            echo "MAS_CAN_SIGN=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: MAS 未配置（跳过）
+        if: env.MAS_CAN_SIGN == 'false'
+        shell: bash
+        run: echo "::warning title=MAS_SKIPPED::MACOS_DIST_CERT_P12 / MACOS_DIST_CERT_PASSWORD / MACOS_KEYCHAIN_PASSWORD 未配置，跳过 MAS .pkg 打包。direct 渠道不受影响。"
+
+      - name: 下载 arm64 / x64 .app 产物
+        if: env.MAS_CAN_SIGN == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: app-*
+          path: ${{ runner.temp }}/apps
+          merge-multiple: false
+
+      - name: 解压两份 .app 并合成 universal（与 universal job 同步）
+        if: env.MAS_CAN_SIGN == 'true'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/mas/arm64" "$RUNNER_TEMP/mas/x64"
+          ARM_ZIP=$(find "$RUNNER_TEMP/apps/app-aarch64-apple-darwin" -name "*.app.zip" | head -1)
+          X64_ZIP=$(find "$RUNNER_TEMP/apps/app-x86_64-apple-darwin" -name "*.app.zip" | head -1)
+          test -n "$ARM_ZIP" && test -n "$X64_ZIP" || { echo "::error::缺少 .app 产物"; exit 1; }
+          ditto -x -k "$ARM_ZIP" "$RUNNER_TEMP/mas/arm64"
+          ditto -x -k "$X64_ZIP" "$RUNNER_TEMP/mas/x64"
+          ARM_APP="$RUNNER_TEMP/mas/arm64/PayOnce PDF.app"
+          X64_APP="$RUNNER_TEMP/mas/x64/PayOnce PDF.app"
+          EXEC_NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$ARM_APP/Contents/Info.plist")
+          lipo -create -output "$RUNNER_TEMP/mas/$EXEC_NAME" \
+            "$ARM_APP/Contents/MacOS/$EXEC_NAME" "$X64_APP/Contents/MacOS/$EXEC_NAME"
+          cp "$RUNNER_TEMP/mas/$EXEC_NAME" "$X64_APP/Contents/MacOS/$EXEC_NAME"
+          echo "MAS_APP=$X64_APP" >> "$GITHUB_ENV"
+
+      - name: 导入 Apple Distribution 证书到临时 keychain
+        if: env.MAS_CAN_SIGN == 'true'
+        shell: bash
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/payoncepdf-mas.keychain-db"
+          CERT="$RUNNER_TEMP/payoncepdf-dist.p12"
+          python3 -c "import base64,os,sys;open(sys.argv[1],'wb').write(base64.b64decode(os.environ['MACOS_DIST_CERT_P12']))" "$CERT"
+          security create-keychain -p "$MACOS_KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$MACOS_KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$CERT" -k "$KEYCHAIN" -P "$MACOS_DIST_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$MACOS_KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning "$KEYCHAIN"
+          rm -f "$CERT"
+          echo "MAS_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+
+      - name: Apple Distribution 签名（MAS 沙盒 entitlements）
+        if: env.MAS_CAN_SIGN == 'true'
+        shell: bash
+        run: |
+          APP="$MAS_APP"
+          ENT="src-tauri/entitlements/Entitlements-MAS.plist"
+          test -f "$ENT" || { echo "::error::缺 entitlements: $ENT"; exit 1; }
+          APP_ID="$MACOS_APP_SIGN_IDENTITY"
+          if [ -z "$APP_ID" ]; then
+            APP_ID=$(security find-identity -v -p codesigning "$MAS_KEYCHAIN" |
+              grep -E "Apple Distribution|3rd Party Mac Developer Application" | head -1 |
+              sed -E 's/.*"([^"]+)".*/\1/')
+          fi
+          test -n "$APP_ID" || { echo "::error::无法确定 Apple Distribution 签名身份"; exit 1; }
+          echo "MAS_APP_ID=$APP_ID" >> "$GITHUB_ENV"
+          for f in "$APP/Contents/MacOS"/qpdf-* "$APP/Contents/MacOS"/tesseract-*; do
+            [ -f "$f" ] && codesign --force --options runtime --timestamp --sign "$APP_ID" --entitlements "$ENT" "$f"
+          done
+          DYLIB="$APP/Contents/Resources/libpdfium.dylib"
+          [ -f "$DYLIB" ] && codesign --force --options runtime --timestamp --sign "$APP_ID" --entitlements "$ENT" "$DYLIB"
+          codesign --deep --force --options runtime --timestamp --sign "$APP_ID" --entitlements "$ENT" "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
+      - name: productbuild 打 MAS .pkg
+        if: env.MAS_CAN_SIGN == 'true'
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          PKG_ID="$MACOS_PKG_SIGN_IDENTITY"
+          if [ -z "$PKG_ID" ]; then
+            PKG_ID=$(security find-identity -v -p codesigning "$MAS_KEYCHAIN" |
+              grep -E "3rd Party Mac Developer Installer|Apple Distribution" | head -1 |
+              sed -E 's/.*"([^"]+)".*/\1/')
+          fi
+          test -n "$PKG_ID" || { echo "::error::无法确定 Installer 签名身份"; exit 1; }
+          PKG="$RUNNER_TEMP/PayOnce-PDF-${VERSION}-mas.pkg"
+          productbuild --component "$MAS_APP" /Applications --sign "$PKG_ID" "$PKG"
+          echo "MAS_PKG=$PKG" >> "$GITHUB_ENV"
+
+      - name: 上传 MAS .pkg（人工经 Transporter 提审）
+        if: env.MAS_CAN_SIGN == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: payoncepdf-mas
+          path: ${{ runner.temp }}/PayOnce-PDF-*-mas.pkg
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------

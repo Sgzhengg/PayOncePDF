@@ -46,6 +46,7 @@ pub fn run() {
             commands::app::get_app_info,
             commands::selfcheck::run_self_check,
             commands::app::get_license_state,
+            commands::app::get_edition,
             commands::app::activate_license,
             commands::app::get_machine_info,
             commands::app::cancel_job,

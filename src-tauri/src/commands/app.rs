@@ -33,6 +33,15 @@ pub fn get_license_state(payload: EmptyPayload, app: AppHandle) -> Result<Licens
     license::get_license_state(&app)
 }
 
+/// 渠道版本查询（#167 mac 双渠道）：`"direct"`（Gumroad/官网 .dmg）或
+/// `"store"`（Mac App Store）。前端据此跳过 paywall、激活入口、更新检查与
+/// 设备报到（store 版购买即授权，无 license key）。
+#[tauri::command]
+pub fn get_edition(payload: EmptyPayload) -> Result<&'static str, AppError> {
+    let _ = payload;
+    Ok(license::app_edition())
+}
+
 /// F8：首次联网激活（仅发送 {key, fingerprint}，绝不上传文件内容）。
 #[tauri::command]
 pub fn activate_license(

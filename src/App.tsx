@@ -31,7 +31,7 @@ import type {
   UpdateProgress,
   UpdateSettings,
 } from "./lib/types";
-import type { CommandPayload } from "./lib/backend";
+import type { AppEdition, CommandPayload } from "./lib/backend";
 import {
   COMMANDS,
   IS_TAURI,
@@ -41,6 +41,7 @@ import {
   clearKnownUpdate,
   getAppInfo,
   getKnownUpdate,
+  getEdition,
   getLicenseState,
   getUpdateSettings,
   installUpdate,
@@ -439,6 +440,10 @@ export default function App() {
   // 「设置」对话框当前页签；侧栏只开默认页，缴费弹窗跳授权页时置为 license。
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("about");
   const [license, setLicense] = useState<LicenseState | null>(null);
+  // 渠道版本（#167 mac 双渠道）：store = Mac App Store（购买即授权、不自更新、不上报设备）。
+  // ref 供回调/effect 即时读取，state 备后续 UI 展示。
+  const [edition, setEdition] = useState<AppEdition>("direct");
+  const editionRef = useRef<AppEdition>("direct");
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [logging, setLoggingState] = useState(false);
   const [updateSettings, setUpdateSettingsState] = useState<UpdateSettings>(() => getUpdateSettings());
@@ -909,7 +914,11 @@ export default function App() {
   };
 
   // 手动「检查更新」：不受 24h 节流限制；结果同步到红点与提示框。
+  // store（MAS）版由商店下发更新，直接返回不可用，不发网络请求。
   const handleCheckUpdate = async (): Promise<UpdateCheckResult> => {
+    if (editionRef.current === "store") {
+      return { available: false, checkedAt: Date.now() };
+    }
     const result = await checkUpdate();
     if (result.available) {
       rememberAvailableUpdate(result.version ?? "", result.notes);
@@ -946,7 +955,7 @@ export default function App() {
   useEffect(() => {
     if (!appInfo) return;
     const known = getKnownUpdate();
-    if (known && known.version !== appInfo.version) {
+    if (known && known.version !== appInfo.version && editionRef.current === "direct") {
       setUpdateNotice({
         available: true,
         version: known.version,
@@ -954,14 +963,18 @@ export default function App() {
         checkedAt: 0,
       });
     }
-    void silentCheckUpdate()
-      .then((result) => {
-        if (result) setUpdateNotice(result);
-      })
-      .catch(() => {});
-    // 设备机器码报到（24h 节流静默上报，失败不影响任何功能）：
-    // 运维后台凭机器码把设备与订单对应起来，用于处理退款 / 解绑 / 故障投诉。
-    void checkinDevice(appInfo.platform, appInfo.version).catch(() => {});
+    // store（Mac App Store）版：更新由商店下发、无 license 体系，因此
+    // 不做热更检查、不做设备报到（App Store 审核对未申报的上报敏感）。
+    if (editionRef.current === "direct") {
+      void silentCheckUpdate()
+        .then((result) => {
+          if (result) setUpdateNotice(result);
+        })
+        .catch(() => {});
+      // 设备机器码报到（24h 节流静默上报，失败不影响任何功能）：
+      // 运维后台凭机器码把设备与订单对应起来，用于处理退款 / 解绑 / 故障投诉。
+      void checkinDevice(appInfo.platform, appInfo.version).catch(() => {});
+    }
   }, [appInfo]);
 
   useEffect(() => {
@@ -969,6 +982,14 @@ export default function App() {
     getAppInfo()
       .then((v) => {
         if (alive) setAppInfo(v);
+      })
+      .catch(() => {});
+    getEdition()
+      .then((v) => {
+        if (alive) {
+          editionRef.current = v;
+          setEdition(v);
+        }
       })
       .catch(() => {});
     getLicenseState()
@@ -1279,6 +1300,7 @@ export default function App() {
           key={settingsTab}
           initialTab={settingsTab}
           info={appInfo}
+          edition={edition}
           logging={logging}
           onLoggingChange={handleLogging}
           updateSettings={updateSettings}

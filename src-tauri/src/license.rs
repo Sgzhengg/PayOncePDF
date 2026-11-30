@@ -339,8 +339,63 @@ fn activation_is_valid(app: &AppHandle, act: &ActivationFile) -> bool {
     verify_signature(app, &payload_bytes, &act.signature).is_ok()
 }
 
+/// 渠道版本（#167 mac 双渠道，见 docs/mac-port-plan.md）：
+/// - `"direct"`：Gumroad / 官网直发（.dmg），license key 激活，试用门控照旧；
+/// - `"store"`：Mac App Store，商店付费购买即授权，无 license key、无试用门控。
+///
+/// 探测优先级：
+/// 1. `.app/Contents/_MASReceipt/receipt` 存在 → store（MAS 安装的事实标志，最可靠）；
+/// 2. 构建期 `PAYONCE_EDITION=store` 注入（MAS CI 构建，兜底）；
+/// 3. 其余一律 direct（Windows 永远是 direct）。
+pub fn app_edition() -> &'static str {
+    if is_store_edition() {
+        "store"
+    } else {
+        "direct"
+    }
+}
+
+/// store 版判定。收据探测需要可执行文件在 `.app` 内（`Contents/MacOS/<bin>`
+/// 上溯两级到 `Contents/` 再拼 `_MASReceipt/receipt`）；开发态 `target/debug/…`
+/// 不在 .app 里，自然回退到环境变量或 direct。
+pub fn is_store_edition() -> bool {
+    if mas_receipt_present() {
+        return true;
+    }
+    option_env!("PAYONCE_EDITION").map(|v| v == "store").unwrap_or(false)
+}
+
+/// `_MASReceipt/receipt` 存在性检查（按可执行文件路径上溯）。
+/// 拆成纯路径函数便于单测：传入假定的 exe 路径，返回是否判定为 store。
+pub(crate) fn store_receipt_for_exe(exe: &std::path::Path) -> bool {
+    let Some(contents) = exe.parent().and_then(|p| p.parent()) else {
+        return false;
+    };
+    contents.join("_MASReceipt").join("receipt").is_file()
+}
+
+fn mas_receipt_present() -> bool {
+    if !cfg!(target_os = "macos") {
+        return false;
+    }
+    std::env::current_exe()
+        .map(|p| store_receipt_for_exe(&p))
+        .unwrap_or(false)
+}
+
 /// 计算并返回当前授权状态。纯本地、不发网络请求，断网时仍可用。
+///
+/// store 版：商店购买即授权，直接 `active` + 可导出，不经 license key / 试用。
 pub fn get_license_state(app: &AppHandle) -> AppResult<LicenseState> {
+    if is_store_edition() {
+        return Ok(LicenseState {
+            status: "active".to_string(),
+            trial_days_left: 0,
+            activated_at: None,
+            can_export: true,
+            key_hint: None,
+        });
+    }
     let (trial, trial_ok) = load_or_create_trial(app)?;
 
     if let Some(act) = load_activation(app) {
@@ -611,5 +666,39 @@ mod payload_contract_tests {
         v["expiresAt"] = serde_json::json!("2020-01-01T00:00:00Z");
         assert!(!payload_matches(&bytes(&v), KEY, FP));
         assert!(!payload_matches(b"not json", KEY, FP));
+    }
+}
+
+#[cfg(test)]
+mod edition_tests {
+    use super::*;
+
+    #[test]
+    fn store_receipt_upwalk_two_levels() {
+        // exe = .../App.app/Contents/MacOS/bin → Contents/_MASReceipt/receipt
+        let dir = std::env::temp_dir().join("payoncepdf-edition-test");
+        let app = dir.join("PayOnce PDF.app").join("Contents");
+        std::fs::create_dir_all(app.join("_MASReceipt")).unwrap();
+        std::fs::create_dir_all(app.join("MacOS")).unwrap();
+        std::fs::write(app.join("_MASReceipt").join("receipt"), b"fake").unwrap();
+        assert!(store_receipt_for_exe(&app.join("MacOS").join("PayOnce PDF")));
+
+        // 无收据 → 不是 store
+        let app2 = dir.join("Plain.app").join("Contents");
+        std::fs::create_dir_all(app2.join("MacOS")).unwrap();
+        assert!(!store_receipt_for_exe(&app2.join("MacOS").join("bin")));
+
+        // exe 上溯不足两级（如裸二进制）→ 不是 store
+        assert!(!store_receipt_for_exe(std::path::Path::new("/usr/bin/x")));
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn windows_is_always_direct() {
+        // Windows 上无论收据/环境变量如何（CI 不会注入 store），都只能是 direct。
+        assert_eq!(app_edition(), "direct");
+        assert!(!is_store_edition());
     }
 }

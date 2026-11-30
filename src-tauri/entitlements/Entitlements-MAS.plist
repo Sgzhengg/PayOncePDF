@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <!--
+    Mac App Store 版（store）entitlements。见 docs/mac-port-plan.md §2。
+
+    - app-sandbox：MAS 强制。
+    - user-selected.read-write：用户经「打开/保存」对话框选定的文件可读写
+      （本地处理产品的核心语义：只动用户亲手给我们的文件）。
+    - bookmarks.app-scope：`*_edited` 连续编辑需要再次写上次输出文件——
+      对话框授予的访问在重启后失效，用安全书签持久化。
+    - allow-jit：沙盒下 WKWebView JIT 同样需要。
+    - 不申请 network.client：store 版不激活、不自更新，审核口径最干净。
+  -->
+  <dict>
+    <key>com.apple.security.app-sandbox</key>
+    <true/>
+    <key>com.apple.security.files.user-selected.read-write</key>
+    <true/>
+    <key>com.apple.security.files.bookmarks.app-scope</key>
+    <true/>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+  </dict>
+</plist>

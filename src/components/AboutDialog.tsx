@@ -4,6 +4,8 @@ import { CheckboxField } from "./Field";
 
 interface AboutSectionProps {
   info: AppInfo | null;
+  /** 渠道版本（#167 mac 双渠道）：store = Mac App Store（更新由商店下发）。 */
+  edition: "direct" | "store";
   logging: boolean;
   onLoggingChange: (value: boolean) => void;
   updateSettings: UpdateSettings;
@@ -34,6 +36,7 @@ function mb(bytes: number | null): string {
  */
 export function AboutSection({
   info,
+  edition,
   logging,
   onLoggingChange,
   updateSettings,
@@ -77,6 +80,10 @@ export function AboutSection({
         <div>
           <dt>数据收集</dt>
           <dd>无</dd>
+        </div>
+        <div>
+          <dt>渠道</dt>
+          <dd>{edition === "store" ? "Mac App Store（更新由商店下发）" : "官网 / 直销版"}</dd>
         </div>
       </dl>
 

@@ -27,7 +27,7 @@
 ### 1.3 macOS 安装
 
 1. 下载 `.dmg`，打开后把 PayOnce PDF 拖入「应用程序」。
-2. 发行版使用 Apple Developer ID 签名，并经过 `notarytool` 公证与 staple，Gatekeeper 应直接放行。**本应用不上 Mac App Store**（沙箱会限制 sidecar 与任意文件访问）。
+2. 发行版使用 Apple Developer ID 签名，并经过 `notarytool` 公证与 staple，Gatekeeper 应直接放行。官网 / Gumroad 下载的 `.dmg` 为直发版（无沙盒）；Mac App Store 版为沙盒版，购买即授权、无需激活码、更新由商店下发。
 3. 若出现「无法打开，因为无法验证开发者」：右键点击应用 → 「打开」，或前往「系统设置 → 隐私与安全性 → 仍要打开」。
 4. 如果应用**未**被公证，请不要绕过 Gatekeeper，直接联系支持 —— 这可能不是官方构建。
 

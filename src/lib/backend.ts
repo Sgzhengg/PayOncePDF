@@ -79,6 +79,7 @@ export const COMMANDS = {
   getPageTextLayout: "get_page_text_layout",
   cancel: "cancel_job",
   getLicense: "get_license_state",
+  getEdition: "get_edition",
   activateLicense: "activate_license",
   getMachineInfo: "get_machine_info",
   setLogging: "set_logging",
@@ -330,6 +331,14 @@ export async function runSelfCheck(): Promise<SelfCheckReport> {
 export async function getLicenseState(): Promise<LicenseState> {
   if (!IS_TAURI) return { ...mockLicenseState };
   return tauriInvoke<LicenseState>(COMMANDS.getLicense, {});
+}
+
+/** 渠道版本（#167 mac 双渠道）：direct = Gumroad/官网 .dmg；store = Mac App Store。 */
+export type AppEdition = "direct" | "store";
+
+export async function getEdition(): Promise<AppEdition> {
+  if (!IS_TAURI) return "direct";
+  return tauriInvoke<AppEdition>(COMMANDS.getEdition, {});
 }
 
 function maskKey(key: string): string {

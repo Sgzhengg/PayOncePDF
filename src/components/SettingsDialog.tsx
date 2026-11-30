@@ -24,6 +24,8 @@ const TABS: { id: SettingsTab; label: string }[] = [
 interface SettingsDialogProps {
   initialTab?: SettingsTab;
   info: AppInfo | null;
+  /** 渠道版本（#167 mac 双渠道）。 */
+  edition: "direct" | "store";
   logging: boolean;
   onLoggingChange: (value: boolean) => void;
   updateSettings: UpdateSettings;
@@ -51,6 +53,7 @@ interface SettingsDialogProps {
 export function SettingsDialog({
   initialTab = "about",
   info,
+  edition,
   logging,
   onLoggingChange,
   updateSettings,
@@ -89,6 +92,7 @@ export function SettingsDialog({
           {tab === "about" ? (
             <AboutSection
               info={info}
+              edition={edition}
               logging={logging}
               onLoggingChange={onLoggingChange}
               updateSettings={updateSettings}

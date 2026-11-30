@@ -2108,3 +2108,46 @@ README.md；测试设备已解绑还原，生产库无虚假绑定数据。
 - 部署 `49919f1` 后线上验收：本地门禁 14 项 + HTTP 21 路径（含 308 干净路径、
   ops 鉴权 401、健康端点）全过；robots/sitemap 线上 200 且类型正确；首页
   og:title 与扫描件卖点已在线上生效。
+
+## 52. macOS 双渠道启动（#167：Gumroad .dmg 直发 + MAS 上架，2026-12-01）
+
+### 架构与产物
+
+- 总体方案 `docs/mac-port-plan.md`：双渠道差异收敛在 edition + 签名/打包 + 激活三点；
+  同一份二进制（store 版为运行时探测 `_MASReceipt`，无需单独构建）。
+- edition 探测（license.rs）：`_MASReceipt/receipt` 上溯两级探测 → 构建期
+  `PAYONCE_EDITION=store` 兜底 → 其余 direct；Windows 恒为 direct。
+  store 版 `LicenseState` 直接 active + 可导出（商店购买即授权，无 license key）。
+- 新命令 `get_edition`；前端门控：store 版跳过热更检查/设备报到/手动检查更新，
+  「关于」面板显示渠道标识；direct 版行为完全不变。
+- 双 entitlements：`Entitlements-Direct.plist`（Hardened Runtime + allow-jit）、
+  `Entitlements-MAS.plist`（沙盒 + user-selected 读写 + app-scope 书签 + allow-jit）。
+- store 构建配置 `tauri.store.conf.json`（禁自更新产物 + MAS entitlements）；
+  `scripts/make-mas-pkg.sh`（codesign → productbuild 封装）。
+
+### CI
+
+- build.yml 新增 `mas` job：复用 build 产物合成 universal → Apple Distribution
+  重签（沙盒 entitlements）→ productbuild 打 `PayOnce-PDF-<ver>-mas.pkg` 上传，
+  提审由人工经 Transporter 执行；凭据未配置整段跳过（direct dmg 不受影响）。
+- 新 secrets：`MACOS_DIST_CERT_P12` / `MACOS_DIST_CERT_PASSWORD` /
+  `MACOS_APP_SIGN_IDENTITY` / `MACOS_PKG_SIGN_IDENTITY`。
+
+### 文档口径修正
+
+- user-manual / support-template（中英）由「不上 Mac App Store」改为双渠道表述。
+
+### 回归
+
+| 项 | 结果 |
+| --- | --- |
+| cargo test（含 2 项 edition 新测试） | **116/116** |
+| npm run typecheck | 通过 |
+| npm test | **95/95** |
+| build.yml YAML 解析 + XML plist + JSON 配置 | 全部合法 |
+
+### 未完成（依赖 mac 实机 / Apple 账号）
+
+- Apple Developer Program 账号与两套证书办理（$99/年）。
+- mac 实机构建回归 + 沙盒拖拽链路真机验证。
+- MAS 提审素材（截图 / 隐私问卷 / 审核备注）与 MAS 定价决策。

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <!--
+    Gumroad / 官网直发版（direct）entitlements。
+    Developer ID + Hardened Runtime（公证必需），不启用沙盒——
+    直发版保留完整文件系统访问（与 Windows 版行为一致）。
+
+    allow-jit：Hardened Runtime 下 WKWebView 的 JavaScript JIT 需要，
+    缺了会导致 WebView 页面崩溃/白屏（Tauri 官方 macOS 签名指引）。
+  -->
+  <dict>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+  </dict>
+</plist>

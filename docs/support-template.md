@@ -195,8 +195,8 @@ PayOnce PDF Support · hello@payoncepdf.com
 你好，
 
 官方发行版使用 Apple Developer ID 签名，并经过 notarytool 公证与 staple，
-正常情况下 Gatekeeper 会直接放行。我们**不上 Mac App Store**（沙箱会限制
-内置组件与任意文件访问）。
+正常情况下 Gatekeeper 会直接放行。我们同时提供两个版本：官网 / Gumroad
+下载的 `.dmg` 直发版，以及 Mac App Store 沙盒版（购买即授权、更新由商店下发）。
 
 若出现「无法打开，因为无法验证开发者」：
 
@@ -223,9 +223,9 @@ Subject: PayOnce PDF blocked by Gatekeeper on macOS
 Hello,
 
 Official builds are signed with an Apple Developer ID, notarized with
-notarytool and stapled, so Gatekeeper should allow them normally. We are not
-on the Mac App Store (sandboxing would restrict bundled components and file
-access).
+notarytool and stapled, so Gatekeeper should allow them normally. We offer two editions:
+the direct `.dmg` from our site / Gumroad, and the Mac App Store sandbox edition
+(purchase unlocks it, updates come from the store).
 
 If you see "cannot be opened because the developer cannot be verified":
 1. Right-click PayOnce PDF -> Open, then confirm Open in the dialog.
