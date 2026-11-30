@@ -1,0 +1,9 @@
+# PayOnce PDF · payoncepdf.com
+# 站点不设账号与追踪脚本；除以下管理页外全部允许抓取。
+User-agent: *
+Allow: /
+Disallow: /ops.html
+Disallow: /ops.js
+Disallow: /en/ops.html
+
+Sitemap: https://payoncepdf.com/sitemap.xml

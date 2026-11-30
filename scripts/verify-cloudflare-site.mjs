@@ -42,6 +42,9 @@ const REQUIRED = [
   'README.md',
   'verify-sha256.js',
   'get-build.js',
+  // SEO 基础（2026-12-01）：抓取指引与站点地图
+  'robots.txt',
+  'sitemap.xml',
   // 运维后台（2026-11-29）：看板页 + 外部脚本（CSP script-src 'self' 禁内联）
   'ops.html',
   'ops.js',
@@ -190,6 +193,34 @@ export function checkLocalFiles() {
     priceIssues.length ? priceIssues.join(' | ') : '$39 / ¥199 单一标价');
   add('Gumroad 占位', ariaDisabled === 2 && fakeGumroad === 0,
     `aria-disabled=${ariaDisabled} / 假直链=${fakeGumroad}`);
+
+  // 2026-12-01 SEO 深度优化：robots / sitemap / 分享卡（og/twitter）
+  const robotsOk = (() => {
+    if (!fs.existsSync(path.join(SITE, 'robots.txt'))) return false;
+    const t = read('robots.txt');
+    return t.includes('Sitemap: https://payoncepdf.com/sitemap.xml') && t.includes('Allow: /');
+  })();
+  const sitemapOk = (() => {
+    if (!fs.existsSync(path.join(SITE, 'sitemap.xml'))) return false;
+    const t = read('sitemap.xml');
+    const locs = [...t.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    const expected = PAGES.map((p) => `https://payoncepdf.com/${
+      p === 'index.html' ? '' : p === 'en/index.html' ? 'en/' : p.replace(/\.html$/, '')
+    }`);
+    return locs.length === 12 && expected.every((u) => locs.includes(u));
+  })();
+  const ogMissing = PAGES.filter((p) => {
+    const h = read(p);
+    return !(h.includes('property="og:title"') && h.includes('property="og:description"')
+      && h.includes('property="og:url"') && h.includes('name="twitter:card"'));
+  });
+  add('robots.txt / sitemap.xml',
+    robotsOk && sitemapOk,
+    robotsOk && sitemapOk
+      ? 'robots 指向 sitemap；sitemap 覆盖全部 12 个干净 URL'
+      : `robots=${robotsOk} / sitemap（12 URL 齐全）=${sitemapOk}`);
+  add('12 页 OG 分享卡', ogMissing.length === 0,
+    ogMissing.length ? `缺 og:title/description/url：${ogMissing.join(', ')}` : 'og + twitter:card 齐全');
 
   if (fs.existsSync(path.join(SITE, '_headers'))) {
     const h = read('_headers');

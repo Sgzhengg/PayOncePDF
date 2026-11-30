@@ -17,6 +17,14 @@
 /styles.css
   Cache-Control: public, max-age=3600, must-revalidate
 
+# 2026-12-01 SEO 基础：robots / sitemap 给 1 天边缘缓存（内容低频变更）
+/robots.txt
+  Cache-Control: public, max-age=86400, must-revalidate
+
+/sitemap.xml
+  Content-Type: application/xml; charset=utf-8
+  Cache-Control: public, max-age=86400, must-revalidate
+
 /README.md
   X-Robots-Tag: noindex
 

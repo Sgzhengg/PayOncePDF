@@ -1,6 +1,6 @@
 # PayOnce PDF 官网 · Cloudflare Pages 静态站
 
-深色多页官网，参考 `zhuazhua.video` 的信息架构与转化打法（痛点打击 + 一次买断 + 本地隐私），内容为 PDF 编辑器主题。纯静态：**共享 CSS + HTML，无框架、无构建步骤、无外部 CDN、无追踪脚本**（仅 JSON-LD 结构化数据）。
+深色多页官网，参考 `zhuazhua.video` 的信息架构与转化打法（痛点打击 + 一次买断 + 本地隐私），内容为 PDF 编辑器主题。纯静态：**共享 CSS + HTML，无框架、无构建步骤、无外部 CDN、无追踪脚本**（仅 JSON-LD 结构化数据）。12 页均带 OG/Twitter 分享卡（2026-12-01 起）；首页把「扫描件就地改字（CJK 楔子）」与 #163 实测性能数字作为首屏卖点。
 
 > 域名：**payoncepdf.com**（项目既有域名；`payoncepfd.com` 是提问里的笔误，已统一为 pdf 在前的正确拼写）。
 
@@ -43,6 +43,8 @@
 | `verify-sha256.js` | 下载页的浏览器内 SHA-256 校验（纯本地、无网络请求，符合 `script-src 'self'`） |
 | `get-build.js` | 下载页「立即开始 7 天试用」的落地交互：就地展开登记面板 + 一键复制邮箱/整封邮件；纯本地、无网络请求，按 `<html lang>` 切中英文案 |
 | `styles.css` | 12 页共享样式（深色主题、响应式、导航当前页高亮、Gumroad 占位样式、法务长文 `.doc`） |
+| `robots.txt` | 抓取指引：全站允许、屏蔽 /ops 运维后台、指向 sitemap（2026-12-01） |
+| `sitemap.xml` | 站点地图：12 个干净 URL + hreflang 镜像声明（2026-12-01） |
 | `../scripts/serve-cloudflare-site.py` | 零依赖本地预览服务器（**在部署目录之外**，模拟 `_redirects` 的干净路径与 301 跳转） |
 | `wrangler.toml` | Cloudflare Pages 项目配置（`pages_build_output_dir = "."`） |
 | `_headers` | 安全响应头（CSP / HSTS / nosniff / SAMEORIGIN / Referrer-Policy / Permissions-Policy）、`README.md` 与 `wrangler.toml` 的 noindex、`styles.css` 短缓存 |

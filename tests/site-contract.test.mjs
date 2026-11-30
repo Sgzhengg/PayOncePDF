@@ -224,3 +224,44 @@ test('首页试用 CTA 指向下载页，下载页试用入口是真实直链（
     '登记脚本不得发起任何网络请求'
   );
 });
+
+test('SEO 基础：robots / sitemap / OG 分享卡随部署物发布', () => {
+  // 2026-12-01 深度优化：此前站点没有 robots.txt 与 sitemap.xml，分享出去也没有卡片。
+  const robots = read('site-cloudflare/robots.txt');
+  assert.ok(robots.split(String.fromCharCode(10)).map((x) => x.trim()).includes('Sitemap: https://payoncepdf.com/sitemap.xml'), 'robots 必须指向 sitemap');
+  assert.ok(robots.split(String.fromCharCode(10)).map((x) => x.trim()).includes('Sitemap: https://payoncepdf.com/sitemap.xml'), 'robots 必须指向 sitemap');
+
+  const sitemap = read('site-cloudflare/sitemap.xml');
+  const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  const expected = PAGES.map((p) => `https://payoncepdf.com/${
+    p === 'index.html' ? '' : p === 'en/index.html' ? 'en/' : p.replace(/\.html$/, '')
+  }`);
+  assert.equal(locs.length, 12, 'sitemap 必须覆盖全部 12 页');
+  for (const u of expected) {
+    assert.ok(locs.includes(u), `sitemap 缺少 ${u}`);
+  }
+
+  for (const p of PAGES) {
+    const s = read(`site-cloudflare/${p}`);
+    assert.match(s, /property="og:title"/, `${p} 缺 og:title`);
+    assert.match(s, /property="og:description"/, `${p} 缺 og:description`);
+    assert.match(s, /property="og:url"/, `${p} 缺 og:url`);
+    assert.match(s, /name="twitter:card"/, `${p} 缺 twitter:card`);
+  }
+});
+
+test('旗舰卖点落地首页：扫描件就地改字（中文楔子）与实测性能数字', () => {
+  // 产品战略：F10 就地改字是旗舰功能，CJK 编辑是最大差异化楔子；
+  // #161/#162/#163 交付后首页必须把「扫描件也能改字 + 中文不乱码 + 实测数字」讲到。
+  const zh = read('site-cloudflare/index.html');
+  assert.match(zh, /扫描件也能就地改字|扫描件上直接改字/, '中文首页 hero/bento 必须讲扫描件改字');
+  assert.match(zh, /中文直接写|中文可用/, '必须明示中文可用（CJK 楔子）');
+  assert.match(zh, /不乱码|豆腐块/, '必须守住「绝不写乱码」的承诺口径');
+  assert.match(zh, /79ms|8ms/, '必须引用实测性能数字');
+
+  const en = read('site-cloudflare/en/index.html');
+  assert.match(en, /Edit text directly on scanned PDFs|scans are editable in place/i,
+    '英文首页必须讲 scanned-PDF in-place editing');
+  assert.match(en, /Simplified Chinese|CJK/i, '必须明示中文/CKA 支持');
+  assert.match(en, /79ms|8ms/, '必须引用实测性能数字');
+});

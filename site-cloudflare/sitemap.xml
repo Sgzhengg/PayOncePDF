@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <!-- 中文为主（x-default 指中文），英文在 /en/ 下镜像；与每页 canonical / hreflang 一致 -->
+  <url>
+    <loc>https://payoncepdf.com/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://payoncepdf.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://payoncepdf.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://payoncepdf.com/"/>
+    <lastmod>2026-12-01</lastmod>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://payoncepdf.com/download</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://payoncepdf.com/download"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://payoncepdf.com/en/download"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://payoncepdf.com/download"/>
+    <lastmod>2026-12-01</lastmod>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://payoncepdf.com/pricing</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://payoncepdf.com/pricing"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://payoncepdf.com/en/pricing"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://payoncepdf.com/pricing"/>
+    <lastmod>2026-12-01</lastmod>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://payoncepdf.com/help</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://payoncepdf.com/help"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://payoncepdf.com/en/help"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://payoncepdf.com/help"/>
+    <lastmod>2026-12-01</lastmod>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://payoncepdf.com/privacy</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://payoncepdf.com/privacy"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://payoncepdf.com/en/privacy"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://payoncepdf.com/privacy"/>
+    <lastmod>2026-12-01</lastmod>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://payoncepdf.com/terms</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://payoncepdf.com/terms"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://payoncepdf.com/en/terms"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://payoncepdf.com/terms"/>
+    <lastmod>2026-12-01</lastmod>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://payoncepdf.com/en/</loc>
+    <lastmod>2026-12-01</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://payoncepdf.com/en/download</loc>
+    <lastmod>2026-12-01</lastmod>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://payoncepdf.com/en/pricing</loc>
+    <lastmod>2026-12-01</lastmod>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://payoncepdf.com/en/help</loc>
+    <lastmod>2026-12-01</lastmod>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://payoncepdf.com/en/privacy</loc>
+    <lastmod>2026-12-01</lastmod>
+    <priority>0.2</priority>
+  </url>
+  <url>
+    <loc>https://payoncepdf.com/en/terms</loc>
+    <lastmod>2026-12-01</lastmod>
+    <priority>0.2</priority>
+  </url>
+</urlset>
