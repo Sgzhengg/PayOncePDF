@@ -207,3 +207,10 @@ button.btn{font:inherit;line-height:1.2}
 .getbuild-status.bad{color:var(--bad)}
 .getbuild .btn.primary[aria-expanded="true"]{box-shadow:inset 0 0 0 2px rgba(6,37,31,.28)}
 @media(max-width:680px){.getbuild-panel{max-width:none;padding:14px}}
+
+/* 2026-12-01：Mac 版下载页入口。主导航仍固定四项，Mac 作为独立芯片放在语言切换左侧；
+   窄屏隐藏芯片，改由移动菜单里的「Mac 版下载」承担入口。 */
+.topbar a{color:#a7f3e5;text-decoration:underline;text-underline-offset:2px}
+.nav .mac-entry{background:rgba(94,234,212,.08);border:1px solid rgba(94,234,212,.35);border-radius:8px;padding:5px 9px;font-size:13px;color:var(--pri);white-space:nowrap}
+.nav .mac-entry:hover{border-color:var(--pri);color:var(--txt)}
+@media(max-width:760px){.nav .mac-entry{display:none}}

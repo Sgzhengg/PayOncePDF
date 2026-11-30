@@ -21,12 +21,14 @@ const SITE = path.join(ROOT, 'site-cloudflare');
 export const PAGES = [
   'index.html',
   'download.html',
+  'mac.html',
   'pricing.html',
   'help.html',
   'privacy.html',
   'terms.html',
   'en/index.html',
   'en/download.html',
+  'en/mac.html',
   'en/pricing.html',
   'en/help.html',
   'en/privacy.html',
@@ -51,7 +53,7 @@ const REQUIRED = [
 ];
 
 // 干净路径只在 Cloudflare Pages / 专用预览脚本下生效，页面内链接必须直连 .html
-const CLEAN_PATH = /^\/(?:download|pricing|help|privacy|terms|en|en\/(?:download|pricing|help|privacy|terms))\/?$/;
+const CLEAN_PATH = /^\/(?:download|mac|pricing|help|privacy|terms|en|en\/(?:download|mac|pricing|help|privacy|terms))\/?$/;
 const VOID_TAGS = new Set([
   'meta', 'link', 'br', 'hr', 'img', 'input', 'source', 'wbr',
   'area', 'base', 'col', 'embed', 'param', 'track',
@@ -181,14 +183,15 @@ export function checkLocalFiles() {
     fakeGumroad += (html.match(/href="https:\/\/gumroad\.com\/l\//gi) || []).length;
   }
 
-  add('12 页标签配平', balanceIssues.length === 0,
+  add(`${PAGES.length} 页标签配平`, balanceIssues.length === 0,
     balanceIssues.length ? balanceIssues.join(' | ') : '全部配平');
-  add('12 页导航 4 项 / 1 active', navIssues.length === 0,
+  // 主导航固定四项；Mac 版下载页是独立芯片 + 顶栏 + 移动菜单 + footer 四处入口，不占导航项
+  add(`${PAGES.length} 页导航 4 项 / 1 active`, navIssues.length === 0,
     navIssues.length ? navIssues.join(' | ') : '全部正确');
   add('站内链接可达', linkIssues.length === 0,
     linkIssues.length ? linkIssues.slice(0, 4).join(' | ') : `${linkCount} 条全部直连 .html`);
   add('canonical / hreflang', seoIssues.length === 0,
-    seoIssues.length ? seoIssues.join(' | ') : '12 页齐全');
+    seoIssues.length ? seoIssues.join(' | ') : `${PAGES.length} 页齐全`);
   add('价格口径', priceIssues.length === 0,
     priceIssues.length ? priceIssues.join(' | ') : '$39 / ¥199 单一标价');
   add('Gumroad 占位', ariaDisabled === 2 && fakeGumroad === 0,
@@ -207,7 +210,7 @@ export function checkLocalFiles() {
     const expected = PAGES.map((p) => `https://payoncepdf.com/${
       p === 'index.html' ? '' : p === 'en/index.html' ? 'en/' : p.replace(/\.html$/, '')
     }`);
-    return locs.length === 12 && expected.every((u) => locs.includes(u));
+    return locs.length === PAGES.length && expected.every((u) => locs.includes(u));
   })();
   const ogMissing = PAGES.filter((p) => {
     const h = read(p);
@@ -217,10 +220,36 @@ export function checkLocalFiles() {
   add('robots.txt / sitemap.xml',
     robotsOk && sitemapOk,
     robotsOk && sitemapOk
-      ? 'robots 指向 sitemap；sitemap 覆盖全部 12 个干净 URL'
-      : `robots=${robotsOk} / sitemap（12 URL 齐全）=${sitemapOk}`);
-  add('12 页 OG 分享卡', ogMissing.length === 0,
+      ? `robots 指向 sitemap；sitemap 覆盖全部 ${PAGES.length} 个干净 URL`
+      : `robots=${robotsOk} / sitemap（${PAGES.length} URL 齐全）=${sitemapOk}`);
+  add(`${PAGES.length} 页 OG 分享卡`, ogMissing.length === 0,
     ogMissing.length ? `缺 og:title/description/url：${ogMissing.join(', ')}` : 'og + twitter:card 齐全');
+
+  // 2026-12-01 新增 Mac 版下载页：双渠道讲清、未发布状态诚实披露、绝不放假下载直链
+  const macIssues = [];
+  for (const p of ['mac.html', 'en/mac.html']) {
+    if (!fs.existsSync(path.join(SITE, p))) { macIssues.push(`${p}: 文件缺失`); continue; }
+    const h = read(p);
+    const checks = p === 'mac.html'
+      ? [[/Gumroad/, 'Gumroad 直发渠道'], [/\.dmg/, '.dmg 交付物'],
+         [/Mac App Store/, '商店渠道'], [/Developer ID/, '签名方式'], [/公证/, '公证流程'],
+         [/沙箱/, '沙箱差异'], [/收据/, '收据授权'], [/Universal/, 'Universal 构建'],
+         [/还没有可下载的安装包/, '未发布状态披露']]
+      : [[/Gumroad/, 'Gumroad 直发渠道'], [/\.dmg/, '.dmg 交付物'],
+         [/Mac App Store/, '商店渠道'], [/Developer ID/, '签名方式'], [/notariz/i, 'notarization'],
+         [/App Sandbox/, 'sandbox'], [/receipt/, 'receipt licensing'], [/Universal/, 'Universal build'],
+         [/no downloadable Mac build yet/, 'release status disclosure']];
+    for (const [re, label] of checks) {
+      if (!re.test(h)) macIssues.push(`${p}: 缺少 ${label}`);
+    }
+    // 产物未就绪前，任何形如 http(s) 的 .dmg / Gumroad 商品 / App Store 链接都是假直链
+    const fakeLinks = [...h.matchAll(/href="(https?:\/\/[^"]+)"/gi)]
+      .map((m) => m[1])
+      .filter((u) => /gumroad\.com\/l\/|apps\.apple\.com|\.dmg(\?|$)/i.test(u));
+    if (fakeLinks.length) macIssues.push(`${p}: 出现未核验的下载/购买直链 ${fakeLinks.join(', ')}`);
+  }
+  add('Mac 版下载页双渠道与诚实状态', macIssues.length === 0,
+    macIssues.length ? macIssues.slice(0, 4).join(' | ') : '中英两页讲清双渠道 + 未发布状态，且无假下载直链');
 
   if (fs.existsSync(path.join(SITE, '_headers'))) {
     const h = read('_headers');
@@ -323,8 +352,8 @@ export async function checkHttp(base) {
   const origin = base.replace(/\/$/, '');
   const paths = [
     ...PAGES.map((p) => `/${p}`),
-    '/download', '/pricing', '/help', '/privacy', '/terms',
-    '/en/', '/en/pricing', '/en/privacy', '/en/terms',
+    '/download', '/mac', '/pricing', '/help', '/privacy', '/terms',
+    '/en/', '/en/mac', '/en/pricing', '/en/privacy', '/en/terms',
   ];
 
   const failures = [];
@@ -349,6 +378,12 @@ export async function checkHttp(base) {
       const title = body.match(/<title>([^<]*)<\/title>/i);
       if (!title || !title[1].trim()) failures.push(`${p} → <title> 缺失`);
       if (!/PayOnce PDF/i.test(body)) failures.push(`${p} → 页面未标识 PayOnce PDF`);
+      // Pages 对不存在的路径可能用首页兜底返回 200（本次 /mac.html 上线前实测即如此），
+      // 所以 Mac 页必须校验正文标识，不能只看状态码。
+      if (/^\/(?:en\/)?mac(?:\.html)?$/.test(p)
+        && !/Mac 版下载|Download for Mac/i.test(body)) {
+        failures.push(`${p} → 返回的不是 Mac 版下载页（疑似首页兜底）`);
+      }
     } catch (e) {
       const msg = e?.message || String(e);
       // 本机存在系统代理时，Node 22 的 fetch 默认直连，可能全部报 "fetch failed"。
@@ -372,6 +407,16 @@ export async function checkHttp(base) {
   //   /api/health 必须返回 200 JSON 且带 ok 字段（公开端点，供外部健康检查）。
   //   本地预览没有 Functions，跳过这两项（不影响静态门禁）。
   if (!isLocal) {
+    try {
+      const r = await fetch(origin + '/sitemap.xml', { signal: AbortSignal.timeout(12_000) });
+      const body = await r.text();
+      const hasMac = body.includes('<loc>https://payoncepdf.com/mac</loc>')
+        && body.includes('<loc>https://payoncepdf.com/en/mac</loc>');
+      add('线上 sitemap 收录 Mac 版下载页', r.status === 200 && hasMac,
+        r.status === 200 ? `HTTP 200 / mac=${body.includes('/mac')} / en/mac=${body.includes('/en/mac')}` : `HTTP ${r.status}`);
+    } catch (e) {
+      add('线上 sitemap 收录 Mac 版下载页', false, `无法读取：${e?.message || e}`);
+    }
     try {
       const r = await fetch(origin + '/ops', { redirect: 'manual', signal: AbortSignal.timeout(12_000) });
       const guarded = r.status === 401 || r.status === 503;

@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Download for Mac · macOS PDF Editor (.dmg / Mac App Store) — PayOnce PDF</title>
+<meta name="description" content="PayOnce PDF for Mac is coming through two channels: a Gumroad .dmg download and the Mac App Store, both powered by the same local offline engine. macOS 11+, Apple Silicon and Intel, files never uploaded, edit text directly on scanned PDFs with working Simplified Chinese. Current release status, channel differences, install and verification steps.">
+<meta name="theme-color" content="#0b0f16">
+<link rel="stylesheet" href="/styles.css">
+<link rel="canonical" href="https://payoncepdf.com/en/mac">
+<link rel="alternate" hreflang="en" href="https://payoncepdf.com/en/mac">
+<link rel="alternate" hreflang="zh-CN" href="https://payoncepdf.com/mac">
+<link rel="alternate" hreflang="x-default" href="https://payoncepdf.com/mac">
+<meta property="og:site_name" content="PayOnce PDF">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Download for Mac · .dmg and Mac App Store — PayOnce PDF">
+<meta property="og:description" content="macOS 11+ Universal (Apple Silicon + Intel). Two channels, Gumroad .dmg and the Mac App Store, one local offline engine: edit text in place on scanned PDFs, Simplified Chinese works, files never leave your Mac. Release status and channel differences explained.">
+<meta property="og:url" content="https://payoncepdf.com/en/mac">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"PayOnce PDF for Mac","description":"Local offline PDF editor for macOS, distributed as a Gumroad .dmg download and through the Mac App Store. Edit text in place on scanned PDFs, Simplified Chinese works, file contents and filenames are never uploaded.","applicationCategory":"BusinessApplication","operatingSystem":"macOS 11+","url":"https://payoncepdf.com/en/mac","downloadUrl":"https://payoncepdf.com/en/mac","offers":[{"@type":"Offer","price":"39","priceCurrency":"USD","name":"One-time purchase, Gumroad direct edition","url":"https://payoncepdf.com/en/pricing"},{"@type":"Offer","price":"199","priceCurrency":"CNY","name":"One-time purchase, Gumroad direct edition","url":"https://payoncepdf.com/en/pricing"}]}
+</script>
+</head>
+<body>
+
+<div class="topbar"><b>Windows / macOS</b> · 7-day full-feature free trial, no card required · <a href="/en/mac.html">Download for Mac (.dmg / Mac App Store) →</a></div>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="/en/index.html">PayOnce <b>PDF</b></a>
+    <nav class="links">
+      <a href="/en/index.html">Home</a>
+      <a class="active" href="/en/download.html">Download</a>
+      <a href="/en/pricing.html">Pricing</a>
+      <a href="/en/help.html">Help</a>
+    </nav>
+    <a class="mac-entry" href="/en/mac.html">For Mac</a>
+    <a class="lang" href="/mac.html" aria-label="切换到中文">中文</a>
+    <details class="mnav">
+      <summary>Menu</summary>
+      <div class="mnav-box">
+        <a href="/en/index.html">Home</a><a class="active" href="/en/download.html">Download</a><a href="/en/pricing.html">Pricing</a><a href="/en/help.html">Help</a>
+        <a href="/en/mac.html">Download for Mac</a>
+        <a href="/mac.html">中文</a>
+      </div>
+    </details>
+  </div>
+</header>
+
+<main>
+<div class="wrap">
+  <div class="page-head">
+    <span class="eyebrow">macOS 11+ · Universal (Apple Silicon + Intel) · two channels</span>
+    <h1>PayOnce PDF for Mac:<br>two channels, one local engine</h1>
+    <p>The Mac edition ships both as a <b style="color:var(--txt)">Gumroad .dmg download</b> and on the <b style="color:var(--txt)">Mac App Store</b>. Same Rust engine either way: file contents and filenames never leave your Mac, scanned PDFs are editable in place, and Simplified Chinese writes correctly without mojibake.</p>
+    <div class="btns" style="justify-content:center;margin-top:24px">
+      <a class="btn primary" href="mailto:hello@payoncepdf.com?subject=Notify%20me%20when%20PayOnce%20PDF%20for%20Mac%20ships">Notify me when the Mac build ships →</a>
+      <a class="btn ghost" href="/en/download.html">Download for Windows</a>
+      <a class="btn ghost" href="/en/pricing.html">See one-time price</a>
+    </div>
+    <div class="notice" style="text-align:left;max-width:760px"><b>Current status (2026-12-01): there is no downloadable Mac build yet.</b> The client-side skeleton for both channels is in place (Developer ID / Apple Distribution signing configs, MAS sandbox entitlements, receipt detection, CI packaging), but the <code>.dmg</code> has not been signed and notarized under an Apple Developer account, and the Mac App Store edition has not been submitted for review or given a store listing. That is why this page has <b>no download button</b> — we will not hand you a dead link. When the artifacts are ready, the official .dmg URL, its SHA-256 and the App Store link go here.</div>
+  </div>
+</div>
+
+<section>
+  <div class="wrap">
+    <div class="sec-head"><h2>Pick the channel that fits your workflow</h2><p>Same local Rust engine (PDFium / Tesseract / lopdf); the difference is distribution, licensing and updates.</p></div>
+    <div class="plat">
+      <div class="pcard">
+        <p class="os">① Gumroad direct · <code>.dmg</code></p>
+        <p>Buy once on Gumroad and get a universal installer: Developer ID signed, notarized and stapled, then drag the app into Applications. Includes in-app self-updates (a failed signature check keeps the previous version and rolls back), offline licence-key validation for up to 3 devices, shared across Windows and Mac.</p>
+        <p class="sub">Best if you want the installer directly, prefer to skip the store, or need self-updates and a cross-platform key. $39 / ¥199 reference price — see <a class="mail" href="/en/pricing.html">pricing</a>.</p>
+      </div>
+      <div class="pcard">
+        <p class="os">② Mac App Store · <code>.pkg</code></p>
+        <p>Reviewed and distributed by Apple with an Apple Distribution signature, App Sandbox and least-privilege entitlements (only files you explicitly pick or drop can be read or written). <b style="color:var(--txt)">Buying is the licence</b>: the store receipt settles it, so there is no activation key, no payment window and no device check-in; all updates come through the App Store.</p>
+        <p class="sub">Best if you prefer App Store billing and invoices and want macOS to manage updates and file permissions. Price and availability follow the eventual Mac App Store listing.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="sec-head"><h2>Channel comparison</h2><p>Not a stripped-down edition versus a full one — two distribution and licensing models.</p></div>
+    <div class="cmp-outer">
+      <table class="cmp">
+        <thead><tr><th>Dimension</th><th class="ours">Gumroad .dmg</th><th class="ours">Mac App Store</th></tr></thead>
+        <tbody>
+          <tr><td><b>Install</b></td><td class="ours">Open the .dmg, drag into Applications</td><td class="ours">Click Get in the App Store; macOS installs it</td></tr>
+          <tr><td><b>Signing</b></td><td class="ours">Developer ID + notarization + staple, Gatekeeper opens it; SHA-256 published</td><td class="ours">Apple Distribution signature + App Store review; macOS verifies signature and receipt</td></tr>
+          <tr><td><b>Licensing</b></td><td class="ours">Offline key validation, up to 3 devices; 7-day trial then one-time purchase</td><td class="ours">Purchase is the licence, receipt-checked; no key, no paywall, no device check-in</td></tr>
+          <tr><td><b>Updates</b></td><td class="ours">In-app self-update; failed signature check keeps the old version</td><td class="ours">App Store handles all updates; no in-app update check</td></tr>
+          <tr><td><b>File access</b></td><td class="ours">Reads and writes paths you choose, without sandbox restrictions</td><td class="ours">App Sandbox: only files you explicitly choose or drop, export targets granted by system panels</td></tr>
+          <tr><td><b>Billing</b></td><td class="ours">Gumroad is the merchant of record, one-time purchase</td><td class="ours">Apple is the merchant of record; pricing and refunds follow store rules</td></tr>
+          <tr><td><b>Current status</b></td><td class="dim">Signing and notarization in progress; no URL yet</td><td class="dim">Review assets and listing in progress; no store link yet</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="cmp-note">Licences do not cross over: a direct-edition key cannot activate the store edition, and an App Store purchase does not produce a key.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="sec-head"><h2>Requirements and three steps to start</h2><p>The Universal build carries both arm64 and x86_64 — no chip-specific download to pick.</p></div>
+    <div class="steps">
+      <div class="step-card"><div class="num">1</div><h3>Check your system</h3><p>macOS 11 Big Sur or later; Apple Silicon (M-series) and Intel Macs both run the same Universal installer. Native desktop app with the local engine bundled, no cloud service required. File contents and filenames are never uploaded, and it works offline. Mobile / iOS is not supported.</p></div>
+      <div class="step-card"><div class="num">2</div><h3>Install by channel</h3><p><b style="color:var(--txt)">Direct:</b> open the .dmg, drag PayOnce PDF into Applications; Gatekeeper verifies the Developer ID signature and notarization ticket on first launch. <b style="color:var(--txt)">Store:</b> click Get in the Mac App Store and grant access to the files you want to edit when macOS asks.</p></div>
+      <div class="step-card"><div class="num">3</div><h3>Verify and start the trial</h3><p>For the direct edition, check the published SHA-256 first. Installing starts a full 7-day trial automatically — no account, card or key. The store edition is signature- and receipt-checked by macOS, and buying grants the licence. All 16 tools are unlocked during the trial; expiry never auto-charges you and never deletes or rewrites files.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="sec-head"><h2>Verification, signing and the sandbox</h2><p>Once you have an installer, check it yourself rather than taking our word for it.</p></div>
+    <div class="doc">
+      <div class="qa">
+        <h3>Direct edition: hash and Gatekeeper</h3>
+        <p>At launch this page will carry the official <code>.dmg</code> SHA-256 and a <code>SHA256SUMS.txt</code> link. Verify locally with <code>shasum -a 256 PayOnce-PDF-…dmg</code> and check the signature with <code>spctl -a -vv -t install "/Applications/PayOnce PDF.app"</code>. If macOS says the app is damaged or from an unidentified developer, do not bypass Gatekeeper — <a class="mail" href="mailto:hello@payoncepdf.com?subject=Mac%20signing%20verification%20problem">send us the error</a> instead.</p>
+      </div>
+      <div class="qa">
+        <h3>Store edition: sandbox and least privilege</h3>
+        <p>The MAS build enables App Sandbox with entitlements limited to user-selected file read/write and app-scope bookmarks. Reading, exporting and storing OCR language packs all go through system grants; nothing scans your disk in the background. Receipt validation only answers "was this purchased on this Mac" — it uploads no device fingerprint and reports no device count.</p>
+      </div>
+      <div class="qa">
+        <h3>Privacy baseline shared by both</h3>
+        <p>Only three enumerable runtime network requests exist: one-time activation (direct edition), an update check you start (direct edition), and OCR language packs you choose to install. File contents and filenames are never uploaded. Under App Store rules the store edition makes neither of the first two requests. See the <a href="/en/privacy.html">privacy policy</a> and the packet-capture self-check in the <a href="/en/help.html">help page</a>.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="sec-head"><h2>Mac FAQ</h2></div>
+    <div class="faq">
+      <div class="qa"><h3>Can I download it now?</h3><p>Not yet. As of 2026-12-01 the .dmg has not been Developer ID signed and notarized, and the Mac App Store edition has not been submitted for review; neither channel has a shippable artifact. We do not put placeholder download buttons on the page. When it ships, this page gets the direct link, its checksum and the store link at once. Use the notify button above if you want a single email when that happens.</p></div>
+      <div class="qa"><h3>Are the two editions feature-equivalent?</h3><p>The local engine and all 16 tools are the same: merge, compress, offline OCR, annotations and signatures, in-place text editing on scanned PDFs with working Simplified Chinese, and document compare — all on-device. Differences are limited to distribution, licensing and updates: the MAS edition runs in a sandbox, has no in-app self-update and no device check-in; the direct edition uses a licence key and signature-verified self-updates.</p></div>
+      <div class="qa"><h3>I already bought a Windows licence — do I pay again?</h3><p>One direct-edition key covers up to 3 devices across Windows and macOS, so no second purchase is needed there. The Mac App Store edition is managed by your Apple Account and its store receipt: it is a separate licensing system, keys do not transfer in either direction, and there is no cross-channel migration path.</p></div>
+      <div class="qa"><h3>Why does the store edition have no key and no update check?</h3><p>The App Store already handles payment, licensing and updates. The app reads the store receipt to confirm purchase, macOS delivers updates, so the client does not duplicate the payment window, device registration or self-update check — which also means fewer runtime network requests.</p></div>
+      <div class="qa"><h3>What about the trial, refunds and price?</h3><p>The direct edition starts a full 7-day trial with no card, then costs $39 / ¥199 (reference price) once, including 12 months of 1.x updates and a 7-day no-questions refund. Store-edition pricing, trial and refunds follow the Mac App Store listing and Apple rules. See <a href="/en/pricing.html">pricing</a> and <a href="/en/terms.html">terms</a>.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="cta">
+  <div class="wrap">
+    <h2>Be first to know when the Mac build ships</h2>
+    <p>One blank email is enough to subscribe. We reply only once, when the .dmg and the store edition are genuinely downloadable — no ads. If you need a PDF tool today, the Windows build is available for a 7-day trial right now.</p>
+    <div class="btns">
+      <a class="btn primary" href="mailto:hello@payoncepdf.com?subject=Notify%20me%20when%20PayOnce%20PDF%20for%20Mac%20ships">Notify me at launch</a>
+      <a class="btn ghost" href="/en/download.html">Download for Windows</a>
+      <a class="btn ghost" href="/en/pricing.html">See one-time price</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-row">
+      <a class="brand" href="/en/index.html">PayOnce <b style="color:var(--pri)">PDF</b></a>
+      <a href="/en/download.html">Download</a>
+      <a href="/en/mac.html">Download for Mac</a>
+      <a href="/en/pricing.html">Pricing</a>
+      <a href="/en/help.html">Help</a>
+      <a href="/en/privacy.html">Privacy</a>
+      <a href="/en/terms.html">Terms</a>
+      <a href="mailto:hello@payoncepdf.com">hello@payoncepdf.com</a>
+    </div>
+    <div class="legal">
+      <p><b>Privacy:</b> this site has no accounts, forms or mailing-list signup and does not harvest email addresses; when you email us for a trial or a release reminder, we see your address in that email and use it only to reply and send that reminder &mdash; no ads, no selling. File contents and filenames are never uploaded. There are only three enumerable network requests at runtime: one-time activation, the update check you start, and OCR language packs you install. One-time activation sends the activation service a SHA-256 hash of your device fingerprint (irreversible, containing no file content or filenames) to verify the device allowance. The Mac App Store edition makes neither activation nor update requests. See the <a href="/en/help.html">help page</a>.</p>
+      <p><b>Terms &amp; license:</b> one licence covers up to 3 devices with 12 months of 1.x updates and a 7-day no-questions refund; Mac App Store purchases and refunds follow Apple's store rules. See the <a href="/en/help.html">help page</a> for explicit limitations.</p>
+      <p>© 2026 PayOnce PDF. Pricing and features per this site.</p>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

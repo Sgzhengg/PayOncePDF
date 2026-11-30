@@ -15,8 +15,8 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 test('官网部署目录通过全部本地验收门禁', () => {
   const gate = checkLocalFiles();
   assert.deepEqual(gate.blockers, [], `官网存在阻断项：${gate.blockers.join(' | ')}`);
-  assert.equal(gate.stats.pages, 12);
-  assert.ok(gate.stats.links > 100, '站内链接总数应符合 8 页规模');
+  assert.equal(gate.stats.pages, 14);
+  assert.ok(gate.stats.links > 100, '站内链接总数应符合 14 页规模');
 });
 
 test('一键部署脚本默认只检查，显式 --deploy 才部署', () => {
@@ -79,15 +79,15 @@ test('线上 HTTP 验收跟随重定向，而非把 Pages 的 308 误判为失�
   assert.match(src, /疑似重定向循环/, '循环必须被明确报出');
 });
 
-test('12 页中英镜像齐全，Gumroad 保持占位且不造假直链', () => {
-  assert.equal(PAGES.length, 12);
+test('14 页中英镜像齐全，Gumroad 保持占位且不造假直链', () => {
+  assert.equal(PAGES.length, 14);
   const all = PAGES.map((p) => read(`site-cloudflare/${p}`)).join('\n');
   assert.doesNotMatch(all, /href="https:\/\/gumroad\.com\/l\//i);
   assert.equal((all.match(/aria-disabled="true"/g) || []).length, 2);
   assert.doesNotMatch(all, /\$29|¥149/, '部署物不得残留早鸟价');
 });
 
-test('隐私披露中英 12 页一致，明确告知激活提交的指纹哈希', () => {
+test('隐私披露中英 14 页一致，明确告知激活提交的指纹哈希', () => {
   for (const p of PAGES) {
     const s = read(`site-cloudflare/${p}`);
     assert.match(s, /SHA-256/, `${p} 必须披露指纹哈希算法`);
@@ -229,14 +229,15 @@ test('SEO 基础：robots / sitemap / OG 分享卡随部署物发布', () => {
   // 2026-12-01 深度优化：此前站点没有 robots.txt 与 sitemap.xml，分享出去也没有卡片。
   const robots = read('site-cloudflare/robots.txt');
   assert.ok(robots.split(String.fromCharCode(10)).map((x) => x.trim()).includes('Sitemap: https://payoncepdf.com/sitemap.xml'), 'robots 必须指向 sitemap');
-  assert.ok(robots.split(String.fromCharCode(10)).map((x) => x.trim()).includes('Sitemap: https://payoncepdf.com/sitemap.xml'), 'robots 必须指向 sitemap');
 
   const sitemap = read('site-cloudflare/sitemap.xml');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
   const expected = PAGES.map((p) => `https://payoncepdf.com/${
     p === 'index.html' ? '' : p === 'en/index.html' ? 'en/' : p.replace(/\.html$/, '')
   }`);
-  assert.equal(locs.length, 12, 'sitemap 必须覆盖全部 12 页');
+  assert.equal(locs.length, 14, 'sitemap 必须覆盖全部 14 页');
+  assert.ok(locs.includes('https://payoncepdf.com/mac'), 'sitemap 必须收录 /mac');
+  assert.ok(locs.includes('https://payoncepdf.com/en/mac'), 'sitemap 必须收录 /en/mac');
   for (const u of expected) {
     assert.ok(locs.includes(u), `sitemap 缺少 ${u}`);
   }
@@ -264,4 +265,66 @@ test('旗舰卖点落地首页：扫描件就地改字（中文楔子）与实�
     '英文首页必须讲 scanned-PDF in-place editing');
   assert.match(en, /Simplified Chinese|CJK/i, '必须明示中文/CKA 支持');
   assert.match(en, /79ms|8ms/, '必须引用实测性能数字');
+});
+
+test('Mac 版下载页：双渠道中英镜像、未发布状态诚实披露、不放假直链', () => {
+  // 2026-12-01：用户明确 mac 双渠道（Gumroad .dmg 直发 + Mac App Store）。
+  // 产物未就绪，页面可以讲清渠道与差异，但绝不能出现打不开的下载/购买直链。
+  const zh = read('site-cloudflare/mac.html');
+  const en = read('site-cloudflare/en/mac.html');
+  for (const [p, s] of [['mac.html', zh], ['en/mac.html', en]]) {
+    assert.match(s, /rel="canonical"/, `${p} 必须有 canonical`);
+    for (const l of ['en', 'zh-CN', 'x-default']) {
+      assert.ok(s.includes(`hreflang="${l}"`), `${p} 必须有 hreflang ${l}`);
+    }
+    assert.match(s, /property="og:title"/, `${p} 缺 og:title`);
+    assert.match(s, /name="twitter:card"/, `${p} 缺 twitter:card`);
+    assert.match(s, /application\/ld\+json/, `${p} 缺 SoftwareApplication JSON-LD`);
+    for (const kw of ['Gumroad', '.dmg', 'Mac App Store', 'Universal', 'Developer ID', 'Apple Silicon']) {
+      assert.ok(s.includes(kw), `${p} 必须讲清 ${kw}`);
+    }
+    assert.doesNotMatch(s, /href="https?:\/\/gumroad\.com\/l\//i, `${p} 不得伪造 Gumroad 商品直链`);
+    assert.doesNotMatch(s, /href="https?:\/\/apps\.apple\.com/i, `${p} 不得伪造 App Store 链接`);
+    assert.doesNotMatch(s, /href="[^"]*\.dmg"/i, `${p} 不得伪造 .dmg 下载直链`);
+    assert.doesNotMatch(s, /aria-disabled="true"/, `${p} 不得用假禁用按钮冒充购买入口`);
+    assert.match(s, /href="[^"]*privacy\.html"/, `${p} footer 必须有隐私政策链接`);
+    assert.match(s, /href="[^"]*terms\.html"/, `${p} footer 必须有服务条款链接`);
+  }
+  assert.match(zh, /还没有可下载的安装包/, '中文页必须明说当前无包可下');
+  assert.match(en, /no downloadable Mac build yet/, '英文页必须明说当前无包可下');
+  assert.match(zh, /公证/);
+  assert.match(zh, /沙箱/);
+  assert.match(zh, /收据/);
+  assert.match(en, /notariz/i);
+  assert.match(en, /App Sandbox/);
+  assert.match(en, /receipt/i);
+});
+
+test('全站 14 页都有 Mac 版入口，且主导航仍严格四项', () => {
+  for (const p of PAGES) {
+    const s = read(`site-cloudflare/${p}`);
+    const en = p.startsWith('en/');
+    const target = en ? '/en/mac.html' : '/mac.html';
+    assert.ok(s.includes(`href="${target}"`), `${p} 缺少 Mac 版下载页链接`);
+    assert.match(s, /class="mac-entry"/, `${p} 缺少导航 Mac 芯片`);
+    assert.match(s, /<div class="topbar">[\s\S]*?href="\/[^\"]*mac\.html"/, `${p} 顶栏缺少 Mac 入口`);
+    const foot = s.match(/<div class="foot-row">([\s\S]*?)<\/div>/);
+    assert.ok(foot && foot[1].includes(`href="${target}"`), `${p} footer 缺少 Mac 入口`);
+    const mnav = s.match(/<div class="mnav-box">([\s\S]*?)<\/div>/);
+    assert.ok(mnav && mnav[1].includes(`href="${target}"`), `${p} 移动菜单缺少 Mac 入口`);
+    const nav = s.match(/<nav\s+class="links"[^>]*>([\s\S]*?)<\/nav>/);
+    assert.ok(nav, `${p} 缺少主导航`);
+    assert.equal((nav[1].match(/<a\b/g) || []).length, 4, `${p} 主导航必须仍是四项`);
+    assert.equal((nav[1].match(/class="[^"]*\bactive\b/g) || []).length, 1, `${p} 主导航必须恰好一个 active`);
+  }
+  assert.doesNotMatch(read('site-cloudflare/download.html'), /macOS 版本尚未构建/);
+  assert.doesNotMatch(read('site-cloudflare/en/download.html'), /No macOS build yet|The macOS build is not available yet/);
+});
+
+test('线上验收覆盖 /mac 与 /en/mac，且能识破首页兜底的假 200', () => {
+  const src = read('scripts/verify-cloudflare-site.mjs');
+  assert.match(src, /'\/mac'/, 'HTTP 验收须请求 /mac');
+  assert.match(src, /'\/en\/mac'/, 'HTTP 验收须请求 /en/mac');
+  assert.match(src, /疑似首页兜底/, 'Pages 对未知路径返回首页 200，必须校验正文标识');
+  assert.match(src, /线上 sitemap 收录 Mac 版下载页/, '线上 sitemap 必须复查 Mac URL');
 });

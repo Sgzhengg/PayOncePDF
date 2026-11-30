@@ -32,6 +32,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent / "site-cloudflare"
 REWRITES = {
     "/": "/index.html",
     "/download": "/download.html",
+    "/mac": "/mac.html",
     "/pricing": "/pricing.html",
     "/help": "/help.html",
     "/privacy": "/privacy.html",
@@ -39,6 +40,7 @@ REWRITES = {
     "/en": "/en/index.html",
     "/en/": "/en/index.html",
     "/en/download": "/en/download.html",
+    "/en/mac": "/en/mac.html",
     "/en/pricing": "/en/pricing.html",
     "/en/help": "/en/help.html",
     "/en/privacy": "/en/privacy.html",

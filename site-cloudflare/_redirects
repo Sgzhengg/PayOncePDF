@@ -22,8 +22,9 @@
 /zh/            /     301
 
 # 说明：
-# - 中文为默认版本（x-default）；英文在 /en/ 下，各有首页/下载/价格/帮助四页。
-# - 干净路径（/、/download、/pricing、/help、/en/、/en/download、/en/pricing、/en/help）
+# - 中文为默认版本（x-default）；英文在 /en/ 下，各有首页/下载/价格/帮助四页 +
+#   独立的 mac.html / en/mac.html（2026-12-01 新增的 Mac 版下载页）。
+# - 干净路径（/、/download、/mac、/pricing、/help、/en/、/en/download、/en/mac、/en/pricing、/en/help）
 #   由 Pages 原生 clean URL 提供，无需在 _redirects 里重复声明。
 # - Gumroad 商品未创建，pricing 页购买按钮为明确占位（href="#gumroad-pending"），不跳无效结账页。
 # - 法务页：/privacy.html /terms.html 与 /en/privacy.html /en/terms.html（2026-11-24 按

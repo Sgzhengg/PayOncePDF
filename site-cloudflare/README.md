@@ -1,12 +1,12 @@
 # PayOnce PDF 官网 · Cloudflare Pages 静态站
 
-深色多页官网，参考 `zhuazhua.video` 的信息架构与转化打法（痛点打击 + 一次买断 + 本地隐私），内容为 PDF 编辑器主题。纯静态：**共享 CSS + HTML，无框架、无构建步骤、无外部 CDN、无追踪脚本**（仅 JSON-LD 结构化数据）。12 页均带 OG/Twitter 分享卡（2026-12-01 起）；首页把「扫描件就地改字（CJK 楔子）」与 #163 实测性能数字作为首屏卖点。
+深色多页官网，参考 `zhuazhua.video` 的信息架构与转化打法（痛点打击 + 一次买断 + 本地隐私），内容为 PDF 编辑器主题。纯静态：**共享 CSS + HTML，无框架、无构建步骤、无外部 CDN、无追踪脚本**（仅 JSON-LD 结构化数据）。14 页均带 OG/Twitter 分享卡（2026-12-01 起）；首页把「扫描件就地改字（CJK 楔子）」与 #163 实测性能数字作为首屏卖点；`/mac` 与 `/en/mac` 是 2026-12-01 新增的 **Mac 版下载页**，讲清 Gumroad `.dmg` 直发 + Mac App Store 双渠道与当前未发布状态。
 
 > 域名：**payoncepdf.com**（项目既有域名；`payoncepfd.com` 是提问里的笔误，已统一为 pdf 在前的正确拼写）。
 
 ## 1. 信息架构
 
-导航固定四项 **首页 / 下载 / 价格 / 帮助**，与参照站一致，各自独立 URL、点击跳转到对应页面（非锚点）：
+导航固定四项 **首页 / 下载 / 价格 / 帮助**，与参照站一致，各自独立 URL、点击跳转到对应页面（非锚点）。**Mac 版下载页不占主导航项**：以顶栏文字链 + 导航右侧独立芯片 + 移动菜单 + 全站 footer 四处入口呈现，避免把四项导航撑成五项、破坏视觉与验收契约：
 
 | 路径 | 中文文件 | 英文文件 | 主要内容 |
 |---|---|---|---|
@@ -14,12 +14,13 @@
 | `/download` | `download.html` | `en/download.html` | 真实下载直链 + 未签名披露 + 三步开始 + 平台支持 + SHA-256 本机校验 + 邮件兜底 |
 | `/pricing` | `pricing.html` | `en/pricing.html` | 一次买断双卡（含 Gumroad 占位按钮）+ 对比表 + 付费 FAQ |
 | `/help` | `help.html` | `en/help.html` | FAQ 帮助中心（隐私/编辑边界/系统授权）+ 联系方式 |
+| `/mac` | `mac.html` | `en/mac.html` | **Mac 版下载页（2026-12-01 新增）**：Gumroad `.dmg` 直发 + Mac App Store 双渠道对比、当前未发布的诚实状态披露、系统要求、安装/校验步骤、沙箱与授权差异、FAQ、订阅上线提醒 |
 | `/privacy` | `privacy.html` | `en/privacy.html` | 隐私政策：文档不上传、三类网络请求、设备指纹 SHA-256 哈希、邮件用途边界 |
 | `/terms` | `terms.html` | `en/terms.html` | 服务条款：7 天试用、$39 / ¥199 买断、3 台设备、7 天无理由退款、适用法律 |
 
-首页两个 CTA 分别指向下载页与价格页，不再放在同一页。`/en/` 下为英文镜像六页，结构完全同构；四个主导航页各自的 footer 都挂了隐私政策与服务条款链接（法务页本身也在 footer 保留同样链接）。
+首页两个 CTA 分别指向下载页与价格页，不再放在同一页。`/en/` 下为英文镜像七页，结构完全同构；四个主导航页各自的 footer 都挂了隐私政策与服务条款链接（法务页本身也在 footer 保留同样链接）。
 
-**URL 策略（避免本地 404）**：上表是线上对外使用的干净 URL，由 **Cloudflare Pages 原生 clean URL** 映射到对应 `.html` 文件（`/download` → `download.html` 返回 200，`/download.html` → 308 跳回 `/download`）；`_redirects` 里只保留 301 跳转，**不要写 200 rewrite**，否则会与这条 308 互相来回造成无限重定向循环（2026-11-24 线上实测）。12 个页面内所有导航、按钮、语言切换一律直连 `.html`（如 `/download.html`、`/en/index.html`），因此 `python -m http.server` 等任意静态服务器都能直接点击浏览。`canonical` / `hreflang` 仍指向干净 URL，权重集中。本地静态服务器不提供 Pages 的 clean URL 映射——这正是用普通静态服务器访问 `/download` 会看到 `Error code: 404 / File not found.` 的原因。
+**URL 策略（避免本地 404）**：上表是线上对外使用的干净 URL，由 **Cloudflare Pages 原生 clean URL** 映射到对应 `.html` 文件（`/download` → `download.html` 返回 200，`/download.html` → 308 跳回 `/download`）；`_redirects` 里只保留 301 跳转，**不要写 200 rewrite**，否则会与这条 308 互相来回造成无限重定向循环（2026-11-24 线上实测）。14 个页面内所有导航、按钮、语言切换一律直连 `.html`（如 `/download.html`、`/en/index.html`），因此 `python -m http.server` 等任意静态服务器都能直接点击浏览。`canonical` / `hreflang` 仍指向干净 URL，权重集中。本地静态服务器不提供 Pages 的 clean URL 映射——这正是用普通静态服务器访问 `/download` 会看到 `Error code: 404 / File not found.` 的原因。
 
 ### 转化流程：两条入口，同一份 7 天试用
 
@@ -37,14 +38,16 @@
 | 文件 | 作用 |
 |---|---|
 | `index.html` / `download.html` / `pricing.html` / `help.html` | 中文主导航四页（lang=zh-CN） |
+| `mac.html` | 中文 Mac 版下载页（双渠道，2026-12-01 新增） |
 | `privacy.html` / `terms.html` | 中文独立法务页（2026-11-24 按 `zhuazhua.video` 口径新增） |
 | `en/index.html` / `en/download.html` / `en/pricing.html` / `en/help.html` | 英文主导航四页（lang=en），镜像文案 |
+| `en/mac.html` | 英文 Mac 版下载页，镜像文案 |
 | `en/privacy.html` / `en/terms.html` | 英文独立法务页 |
 | `verify-sha256.js` | 下载页的浏览器内 SHA-256 校验（纯本地、无网络请求，符合 `script-src 'self'`） |
 | `get-build.js` | 下载页「立即开始 7 天试用」的落地交互：就地展开登记面板 + 一键复制邮箱/整封邮件；纯本地、无网络请求，按 `<html lang>` 切中英文案 |
-| `styles.css` | 12 页共享样式（深色主题、响应式、导航当前页高亮、Gumroad 占位样式、法务长文 `.doc`） |
+| `styles.css` | 14 页共享样式（深色主题、响应式、导航当前页高亮、Gumroad 占位样式、法务长文 `.doc`） |
 | `robots.txt` | 抓取指引：全站允许、屏蔽 /ops 运维后台、指向 sitemap（2026-12-01） |
-| `sitemap.xml` | 站点地图：12 个干净 URL + hreflang 镜像声明（2026-12-01） |
+| `sitemap.xml` | 站点地图：14 个干净 URL（含 `/mac` / `/en/mac`）+ hreflang 镜像声明（2026-12-01） |
 | `../scripts/serve-cloudflare-site.py` | 零依赖本地预览服务器（**在部署目录之外**，模拟 `_redirects` 的干净路径与 301 跳转） |
 | `wrangler.toml` | Cloudflare Pages 项目配置（`pages_build_output_dir = "."`） |
 | `_headers` | 安全响应头（CSP / HSTS / nosniff / SAMEORIGIN / Referrer-Policy / Permissions-Policy）、`README.md` 与 `wrangler.toml` 的 noindex、`styles.css` 短缓存 |
@@ -100,7 +103,7 @@ npx wrangler pages deploy . --project-name payoncepdf --branch main
 1. 阿里云域名控制台把权威 NS 改为 Cloudflare 分配的两个 NS（逐步清单见根目录 `DEPLOYMENT.md`「万网修改 DNS 服务器」）。**域名控制权操作必须由用户本人完成**。
 2. Pages 项目 → **Settings / Custom domains** → **Set up a domain** → 填 `payoncepdf.com`。
 3. 通过 Dashboard 流程且 zone 已接入时，Cloudflare 会自动补 CNAME 并签发证书；**若用 API 绑域则需手动补 CNAME**（本次实测 `verification_data: CNAME record not set`），目标值 `payoncepdf.pages.dev`。
-4. `www.payoncepdf.com` 已作为同一项目的自定义域添加，并补了 CNAME `www → payoncepdf.pages.dev`。**注意**：Pages `_redirects` 不支持域名级重定向（官方标注 ❌），原先写的 `https://www.payoncepdf.com/* → 主域 301` 是死规则（线上实测 www 返回 200），已删除；现在靠 12 页 canonical 全部指向主域来归一。**按 `zhuazhua.video` 的先例，严格 301 已降级为非阻断**（参照站同样只绑 apex + www、无 Redirect Rules 配置）；确需 301 才用 Cloudflare Dashboard 的 Redirect Rules，见根目录 `DEPLOYMENT.md` 决策清单第 11 项。
+4. `www.payoncepdf.com` 已作为同一项目的自定义域添加，并补了 CNAME `www → payoncepdf.pages.dev`。**注意**：Pages `_redirects` 不支持域名级重定向（官方标注 ❌），原先写的 `https://www.payoncepdf.com/* → 主域 301` 是死规则（线上实测 www 返回 200），已删除；现在靠 14 页 canonical 全部指向主域来归一。**按 `zhuazhua.video` 的先例，严格 301 已降级为非阻断**（参照站同样只绑 apex + www、无 Redirect Rules 配置）；确需 301 才用 Cloudflare Dashboard 的 Redirect Rules，见根目录 `DEPLOYMENT.md` 决策清单第 11 项。
 
 `npm run site:verify -- https://payoncepdf.com` 可对自定义域做逐页验收。部署脚本 `scripts/deploy-cloudflare-site.mjs` **不绑定自定义域、不修改 DNS**；本次绑定是独立的一次性 API 操作。
 
@@ -110,11 +113,14 @@ npx wrangler pages deploy . --project-name payoncepdf --branch main
 |---|---|---|
 | **Gumroad 购买按钮**（pricing 页双卡主按钮，中/英两版） | 金色按钮「在 Gumroad 购买 →」，`href="#gumroad-pending"` + `aria-disabled="true"`，点击跳到同页说明框，**不是**假结账链接 | 商品创建后，把 `href="#gumroad-pending"` 替换为真实 Gumroad 商品 URL（如 `https://你.gumroad.com/l/payoncepdf`），并移除 `aria-disabled` 与说明框 |
 | **客户端缴费地址**（试用到期弹窗 / 授权面板的「点击缴费」） | `src/lib/commerce.ts` 的 `PAYMENT_URL = "https://payoncepdf.com/pricing"`，指向价格页，不伪造 Gumroad 直链 | 商品就绪后改为真实 Gumroad 结账直链；官网购买按钮同步替换 |
-| 下载入口（download 页） | **已完成（2026-11-25）**：主按钮直连 `https://dl.payoncepdf.com/v1.0.0/PayOnce-PDF-Setup-1.0.0.exe`（R2 + 自定义域），旁附 `SHA256SUMS.txt`；`<button data-getbuild-open>` 降级为「下载遇到问题」兜底面板（复制邮箱 / 复制整封邮件 / 可选打开本机邮件程序），不会静默失败 | 拿到 Authenticode 证书后重签并换版本目录；macOS 构建后补第二行直链与哈希 |
+| 下载入口（download 页） | **已完成（2026-11-25）**：主按钮直连 `https://dl.payoncepdf.com/v1.0.0/PayOnce-PDF-Setup-1.0.0.exe`（R2 + 自定义域），旁附 `SHA256SUMS.txt`；`<button data-getbuild-open>` 降级为「下载遇到问题」兜底面板（复制邮箱 / 复制整封邮件 / 可选打开本机邮件程序），不会静默失败 | 拿到 Authenticode 证书后重签并换版本目录；Mac 版产物就绪后改由 `/mac.html` 提供直链与哈希 |
+| **Mac 版 `.dmg` 直链**（`mac.html` / `en/mac.html`） | **刻意留空**：未做 Developer ID 签名与公证，页面用状态说明框 + mailto 订阅代替下载按钮，不放假直链 | 完成签名/公证/staple 后，把两个状态框替换为真实 `.dmg` 直链、版本号与 SHA-256，并同步 `SHA256SUMS.txt` |
+| **Mac App Store 链接**（`mac.html` / `en/mac.html`） | **刻意留空**：尚未提交审核、无商品页 | 上架后把状态框与 CTA 替换为真实 App Store 商品 URL，并移除「准备中」字样 |
+| **Mac 双渠道状态文案**（全站 topbar / 下载页 / 价格页 / 帮助页） | 统一口径「签名与提审准备中」 | 任一渠道上线后同步更新中英 14 页，避免页面互相矛盾 |
 | 「订阅上线提醒」小字 | `mailto:` 订阅 | 有正式邮件列表后替换 |
 | 移动端订阅提醒 | `mailto:` 订阅 | 同上 |
 | 联系邮箱 | `hello@payoncepdf.com` | 需确认邮箱已开通并配置 MX |
-| 法务链接 | **已完成**：中英独立 `/privacy.html` / `/terms.html` 及 `/en/` 镜像，12 页 footer 全站挂链接；口径只写品牌名 + `hello@payoncepdf.com` + Gumroad 收款主体，不编造运营主体全称/注册地 | 日后确定运营主体全称与数据留存期限后补进两页 |
+| 法务链接 | **已完成**：中英独立 `/privacy.html` / `/terms.html` 及 `/en/` 镜像，14 页 footer 全站挂链接；口径只写品牌名 + `hello@payoncepdf.com` + Gumroad 收款主体，不编造运营主体全称/注册地 | 日后确定运营主体全称与数据留存期限后补进两页 |
 
 **Gumroad 配置提示**：商品就绪后需同时更新两处——`pricing.html` 与 `en/pricing.html` 里购买按钮的 `href`；两页的 `#gumroad-pending` 说明框可在商品上线后删除。结构化数据（JSON-LD）里的 `offers[].url` 目前指向 pricing 页，商品创建后可改为直链 Gumroad。
 
@@ -148,7 +154,7 @@ python ../scripts/serve-cloudflare-site.py 8899
 # 或 npx wrangler pages dev .   （需 wrangler，会读取 _redirects）
 ```
 
-`../scripts/serve-cloudflare-site.py` 基于 Python 标准库、零依赖，在本地模拟 **Pages 原生 clean URL 映射**（`/download` → `download.html` 内部 200）与 `_redirects` 的 301 跳转，可验证 `/download`、`/pricing`、`/help`、`/en/…`，以及旧链接 `/index.en.html`、`/zh/` 的行为。注意这只是本地模拟：线上 `_redirects` 不能写这些 200 rewrite，否则会与 Pages 的 308 形成循环。
+`../scripts/serve-cloudflare-site.py` 基于 Python 标准库、零依赖，在本地模拟 **Pages 原生 clean URL 映射**（`/download` → `download.html` 内部 200）与 `_redirects` 的 301 跳转，可验证 `/download`、`/mac`、`/pricing`、`/help`、`/en/…`，以及旧链接 `/index.en.html`、`/zh/` 的行为。注意这只是本地模拟：线上 `_redirects` 不能写这些 200 rewrite，否则会与 Pages 的 308 形成循环。
 
 > ⚠️ 若浏览器出现 `Error response / Error code: 404 / Message: File not found. / Error code explanation: 404 - Nothing matches the given URI.`，这是 Python `http.server` 的默认 404 页，说明你用普通静态服务器访问了干净路径 `/download`（或点击了旧版页面里的干净链接）。**回到 `http://127.0.0.1:8899/` 根路径刷新后再点导航**，或改用 `python ../scripts/serve-cloudflare-site.py`。HTML 修改会被静态服务器实时读取，无需重启。
 

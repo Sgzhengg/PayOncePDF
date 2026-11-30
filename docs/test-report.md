@@ -2151,3 +2151,36 @@ README.md；测试设备已解绑还原，生产库无虚假绑定数据。
 - Apple Developer Program 账号与两套证书办理（$99/年）。
 - mac 实机构建回归 + 沙盒拖拽链路真机验证。
 - MAS 提审素材（截图 / 隐私问卷 / 审核备注）与 MAS 定价决策。
+
+## 53. 官网补齐 Mac 版下载页 + 发布状态复核（2026-12-01）
+
+用户反馈「官网上还没有 mac 端下载页」「做完深度优化后没看到变化，是不是没发版和发布」。核查结论：
+
+| 项 | 复核结果 |
+| --- | --- |
+| 官网深度优化（#51） | **已发布生效**：线上 apex / www 首页均命中「扫描件也能就地改字」「中文直接写」「79ms」「8ms」；robots.txt、sitemap.xml 线上 200 |
+| Mac 版下载页 | 此前**确实没有**：`/mac.html` 被 Pages 用首页兜底返回 200（假 200），sitemap 无 mac 条目；本轮新增并上线 |
+| 桌面客户端发版 | **确实没有发版**：无 git tag、无 release bundle 产物、无新版本上传 R2、官网下载页仍指向 1.0.1。前几轮交付的是源码 + 测试 + 文档，用户手上的安装包没变 |
+
+### 交付
+
+- 新增 `site-cloudflare/mac.html` / `en/mac.html`：**Gumroad `.dmg` 直发 + Mac App Store** 双渠道说明、渠道对比表（签名 / 授权 / 更新 / 沙箱 / 收款主体）、macOS 11+ Universal 系统要求、安装与 `spctl` / `shasum` 校验步骤、沙箱与收据授权差异、FAQ、订阅上线提醒。
+- **诚实状态披露**：截至 2026-12-01 无可下载 Mac 安装包（代码骨架完成，但 Developer ID 签名公证与 MAS 提审均未做），页面不放任何下载按钮，不伪造 Gumroad / App Store / `.dmg` 直链；产物就绪后替换清单写入 `site-cloudflare/README.md` 第 5 节。
+- 全站 14 页接入入口：topbar 文字链 + 导航独立芯片 + 移动菜单 + footer（主导航仍严格四项，避免破坏既有契约）；首页 hero 加 Mac CTA、平台卡加说明；download / pricing / help 中英页把「macOS 版本尚未构建」旧口径统一改为「双渠道签名与提审准备中」。
+- SEO：`sitemap.xml` 新增 `/mac` 与 `/en/mac`（含 hreflang 镜像），新页带 canonical / hreflang / OG / Twitter / SoftwareApplication JSON-LD；`_redirects` 与本地预览服务器补 `/mac`、`/en/mac` 映射。
+- 验收加固：`verify-cloudflare-site.mjs` 页面清单 12→14、sitemap/导航/OG 门禁按 `PAGES.length` 动态化、HTTP 路径补 `/mac` 与 `/en/mac`、新增「Mac 页双渠道 + 诚实状态 + 无假直链」门禁；**新增正文标识校验**，专门识破 Pages 对未知路径用首页兜底返回 200 的假成功；线上追加 sitemap 收录复查。
+
+### 回归
+
+| 项 | 结果 |
+| --- | --- |
+| `node scripts/verify-cloudflare-site.mjs`（本地） | **15/15 PASS**：14 页标签配平、导航 4 项 / 1 active、447 条站内链接可达、canonical/hreflang 14 页齐全、OG 14 页齐全、sitemap 14 URL、Mac 页门禁 |
+| `npm test` | **98/98**（新增 3 项 Mac 页契约：双渠道镜像与无假直链、全站入口与主导航四项、线上验收覆盖 /mac） |
+| `npm run site:deploy` | 成功，`72e5553b.payoncepdf.pages.dev`（17 个新文件上传） |
+| 线上 `site:verify https://payoncepdf.com` | **全 PASS**：25 条路径可达、sitemap 收录 mac/en/mac、ops 401、health ok、CSP/HSTS HIT |
+| 线上内容抽查 | `/mac` 与 `/en/mac` 标题正确、含 Gumroad + Mac App Store、无 `apps.apple.com` 假链；`/mac.html` 308 → `/mac` |
+
+### 仍待完成（外部依赖，非本轮开发）
+
+- **客户端发版**：构建新 Windows 安装包、上传 R2 `v<新版本>/`、同步 `SHA256SUMS.txt` / `.sig`、改官网下载页直链与哈希、部署；更新端点 `/api/update/...` 仍为占位（自更新链路未接通）。
+- Mac 双渠道的 Apple 账号 / 证书 / 公证 / MAS 提审与真机验证；Gumroad 商品与生产 minisign 密钥。
