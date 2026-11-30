@@ -44,7 +44,9 @@ import {
   getUpdateSettings,
   installUpdate,
   invokeCommand,
+  INPUT_FILTERS,
   openOutputFolder,
+  pickFiles,
   rememberAvailableUpdate,
   setLogging,
   setUpdateEnabled,
@@ -55,6 +57,8 @@ import { describeErrorDetail, normalizeError } from "./lib/errors";
 import { checkinDevice } from "./lib/device";
 import { ALL_TOOLS, createDefaultParams } from "./lib/params";
 import type { FileItem, InputItem, ParamsState } from "./lib/params";
+import { isRealPath, loadRecent, pushRecent, saveRecent } from "./lib/recent";
+import type { RecentFile } from "./lib/recent";
 import { PdfPreview } from "./components/PdfPreview";
 import type { RectEditSelection } from "./components/PdfPreview";
 import { Sidebar } from "./components/Sidebar";
@@ -405,7 +409,10 @@ function chainedOutputPath(src: string, own: Set<string>): string {
 }
 
 export default function App() {
-  const [activeTool, setActiveTool] = useState<ToolId>("merge");
+  // 默认落在旗舰功能「改文字」上（2026-11-30 主用途决策），不再停在「合并」。
+  const [activeTool, setActiveTool] = useState<ToolId>("edit");
+  // UI/UX 专项 #169：最近文件（localStorage，只存本地路径，不出本机）。
+  const [recentFiles, setRecentFiles] = useState<RecentFile[]>(() => loadRecent(window.localStorage));
   const [files, setFiles] = useState<FileItem[]>([]);
   const [params, setParams] = useState<ParamsState>(createDefaultParams);
   const [status, setStatus] = useState<JobStatus>("idle");
@@ -562,6 +569,15 @@ export default function App() {
           status: "ready",
         });
       });
+      return next;
+    });
+    // 最近文件：只记真实路径（预览模式的裸文件名不记），供空态一键重开。
+    setRecentFiles((prev) => {
+      let next = prev;
+      for (const item of items) {
+        if (IS_TAURI && isRealPath(item.path)) next = pushRecent(next, item.path);
+      }
+      if (next !== prev) saveRecent(window.localStorage, next);
       return next;
     });
   }, []);
@@ -966,8 +982,21 @@ export default function App() {
   }, []);
 
   // Esc：优先关闭对话框，运行中则取消任务。
+  // UI/UX 专项 #169：补齐桌面软件本能快捷键——Ctrl/Cmd+O 打开文件、Ctrl/Cmd+, 设置。
+  const openFilesRef = useRef<() => void>(() => {});
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && (e.key === "o" || e.key === "O")) {
+        e.preventDefault();
+        openFilesRef.current();
+        return;
+      }
+      if (mod && e.key === ",") {
+        e.preventDefault();
+        setDialog("settings");
+        return;
+      }
       if (e.key !== "Escape") return;
       if (dialog) {
         setDialog(null);
@@ -978,6 +1007,14 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [dialog, status]);
+
+  // Ctrl+O 与「添加文件」同一入口：同一过滤器、同一 addItems，行为一致。
+  const openFiles = useCallback(() => {
+    void pickFiles({ multiple: true, filters: INPUT_FILTERS, title: "打开文件" }).then((paths) => {
+      if (paths.length > 0) addItems(paths.map((path) => ({ path, size: 0 })));
+    });
+  }, [addItems]);
+  openFilesRef.current = openFiles;
 
   const hasInput =
     activeTool === "batch"
@@ -1139,6 +1176,7 @@ export default function App() {
                 fileCount={files.length}
                 onAddPaths={addItems}
                 onFolder={handleFolder}
+                recent={IS_TAURI ? recentFiles : []}
                 compact
               />
               <FileList

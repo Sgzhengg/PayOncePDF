@@ -22,9 +22,12 @@ export interface ToolMeta {
   id: ToolId;
   label: string;
   hint: string;
+  /** 主用途（2026-11-30 决策：改字是旗舰功能），侧栏置顶并打主推标记。 */
+  primary?: boolean;
 }
 
 export const ALL_TOOLS: ToolMeta[] = [
+  { id: "edit", label: "改文字", hint: "就地替换文字，不转 Word", primary: true },
   { id: "merge", label: "合并", hint: "多个 PDF 合并为一个" },
   { id: "split", label: "拆分", hint: "按页数 / 范围 / 书签拆分" },
   { id: "compress", label: "压缩", hint: "压缩到指定大小" },
@@ -32,7 +35,6 @@ export const ALL_TOOLS: ToolMeta[] = [
   { id: "ocr", label: "OCR", hint: "本地文字识别" },
   { id: "sign", label: "签名", hint: "签名图章与表单填写" },
   { id: "batch", label: "批量", hint: "整个文件夹批量处理" },
-  { id: "edit", label: "改文字", hint: "就地替换文字，不转 Word" },
   { id: "annotate", label: "批注", hint: "高亮 / 下划线 / 便签" },
   { id: "pages", label: "页面", hint: "旋转 / 删除 / 抽取 / 裁剪" },
   { id: "decorate", label: "水印", hint: "水印 / 页码 / 属性 / 加密" },
@@ -41,6 +43,18 @@ export const ALL_TOOLS: ToolMeta[] = [
   { id: "compare", label: "文档比对", hint: "两版 PDF 文字层差异（新增 / 删除 / 修改）" },
   { id: "create", label: "文本转 PDF", hint: "TXT / CSV / HTML 含中文" },
   { id: "share", label: "打印与扩展", hint: "系统打印 / 邮件 / OCR 语言包" },
+];
+
+/**
+ * 侧栏分组（UI/UX 专项 #169）：17 个工具平铺太长、主用途埋在第 8 位。
+ * 改成四组、编辑组置顶，视觉上先看到高频动作；ALL_TOOLS 顺序保持全量
+ * （顺序仅在无障碍遍历与查找时使用，侧栏按分组渲染）。
+ */
+export const TOOL_GROUPS: { label: string; ids: ToolId[] }[] = [
+  { label: "编辑", ids: ["edit", "annotate", "pages", "objects", "decorate"] },
+  { label: "组织", ids: ["merge", "split", "compress"] },
+  { label: "转换", ids: ["convert", "ocr", "export", "create"] },
+  { label: "高级", ids: ["sign", "compare", "batch", "share"] },
 ];
 
 export interface MergeParams {

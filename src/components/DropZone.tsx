@@ -8,6 +8,7 @@ import {
   subscribeDragDrop,
 } from "../lib/backend";
 import type { InputItem } from "../lib/params";
+import type { RecentFile } from "../lib/recent";
 import type { ToolId } from "../lib/types";
 
 interface DropZoneProps {
@@ -17,9 +18,11 @@ interface DropZoneProps {
   onFolder: (path: string) => void;
   /** 紧凑模式：放在底部可折叠的文件区里，一行高度，不占画布的地方。 */
   compact?: boolean;
+  /** 最近打开的文件（UI/UX 专项 #169）：空态时一键重开，免翻目录。 */
+  recent?: RecentFile[];
 }
 
-export function DropZone({ tool, fileCount, onAddPaths, onFolder, compact = false }: DropZoneProps) {
+export function DropZone({ tool, fileCount, onAddPaths, onFolder, compact = false, recent = [] }: DropZoneProps) {
   const [dragOver, setDragOver] = useState(false);
 
   // Tauri 拖放走窗口级事件；预览模式走下面的 HTML5 onDrop。
@@ -101,6 +104,21 @@ export function DropZone({ tool, fileCount, onAddPaths, onFolder, compact = fals
         )}
         <p className="dropzone-count">当前 {fileCount} 个文件</p>
       </div>
+
+      {fileCount === 0 && recent.length > 0 ? (
+        <div className="dropzone-recent" aria-label="最近打开的文件">
+          <span className="dropzone-recent-label">最近打开</span>
+          {recent.map((f) => (
+            <button
+              key={f.path}
+              type="button"
+              className="dropzone-recent-chip"
+              title={f.path}
+              onClick={() => onAddPaths([{ path: f.path, size: 0 }])}
+            >{f.name}</button>
+          ))}
+        </div>
+      ) : null}
 
       <div className="dropzone-actions">
         <button type="button" className="btn" onClick={addFiles}>
