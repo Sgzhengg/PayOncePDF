@@ -2081,3 +2081,30 @@ README.md；测试设备已解绑还原，生产库无虚假绑定数据。
   `w0 × scale` 线性推算，保存后从文件重读实测验证。
 - PDFium 怪癖 2：内容生成会把后继对象前导空格吸收进前一对象 → 替换对象文本
   不以空白开头，尾部空白并入替换对象。
+
+## 51. 官网深度优化：旗舰卖点上线 + SEO 基础 + 分享卡（2026-12-01）
+
+### 内容（中英 12 页同步）
+
+- 首页 hero/演示卡/Bento/痛点区全面落到 #161–#163 的新能力：扫描件就地改字
+  （框选识别 → 覆盖重写）、行内自适应缩字号（「编辑得对」口径）、实测性能数字
+  （100 页全文替换 79ms / 单处改字 8ms，标注基准可复现）。
+- Bento 布局扩为 3 big + 6 small（网格 12 格正好铺满）；首页 JSON-LD description
+  同步扫描件改字卖点。
+
+### SEO 基础
+
+- 新增 `robots.txt`（全站允许、屏蔽 /ops 运维后台、指向 sitemap）与
+  `sitemap.xml`（12 个干净 URL + hreflang 镜像声明）。
+- 12 页全部注入 OG/Twitter 分享卡（og:title/description/url/locale + twitter:card）。
+- `_headers`：robots/sitemap 1 天边缘缓存，sitemap 正确 Content-Type。
+
+### 门禁与回归
+
+- `verify-cloudflare-site.mjs`：必需文件 +2（robots/sitemap），新增检查项
+  「robots.txt / sitemap.xml」「12 页 OG 分享卡」→ 本地 14 项全 PASS。
+- `site-contract.test.mjs` 新增 2 项契约测试（SEO 基础、旗舰卖点口径）→
+  npm test **95/95**。
+- 部署 `49919f1` 后线上验收：本地门禁 14 项 + HTTP 21 路径（含 308 干净路径、
+  ops 鉴权 401、健康端点）全过；robots/sitemap 线上 200 且类型正确；首页
+  og:title 与扫描件卖点已在线上生效。
