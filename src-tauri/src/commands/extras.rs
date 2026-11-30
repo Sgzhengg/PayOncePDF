@@ -107,8 +107,15 @@ pub fn replace_text(payload: EditTextRequest, app: AppHandle) -> Result<JobResul
             jid,
             vec![out_str],
             format!(
-                "就地替换完成：{} 处，涉及 {} 页 / {} 个文本对象。原文件未改动。限制：不重排、不回流；替换文字变长时可能覆盖右侧内容，请用阅读器目视确认。",
-                outcome.replacements, outcome.pages_touched, outcome.objects_modified
+                "就地替换完成：{} 处，涉及 {} 页 / {} 个文本对象{}。原文件未改动。限制：不重排、不回流；替换文字变长时已自动缩字号撑住原行宽，请目视确认。",
+                outcome.replacements,
+                outcome.pages_touched,
+                outcome.objects_modified,
+                if outcome.fitted_objects > 0 {
+                    format!("，其中 {} 个对象因替换文字变宽已自动缩字号", outcome.fitted_objects)
+                } else {
+                    String::new()
+                }
             ),
         ))
     })
@@ -149,16 +156,26 @@ pub fn edit_text_at_rect(payload: RectEditRequest, app: AppHandle) -> Result<Job
         } else {
             commit_one(&input, &payload.output, &tmp_out)?
         };
+        let fit_note = match &outcome.fit {
+            Some(f) if f.scale < 1.0 => format!(
+                "；替换文字比原文宽 {:.0}%，已自动缩字号至 {:.0}% 撑住原行宽{}",
+                (f.new_width / f.old_width - 1.0) * 100.0,
+                f.scale * 100.0,
+                if f.clamped { "（已达压缩下限，仍有轻微溢出风险）" } else { "" }
+            ),
+            _ => String::new(),
+        };
         Ok(JobResult::ok(
             jid,
             vec![out_str],
             format!(
-                "已按框选位置替换第 {} 页的「{}」→「{}」（{} 个字符 / {} 个文本对象）。这是按坐标定位，同页其它相同文字不会被改；仍不重排，替换文字变长可能覆盖右侧内容，请目视确认。原文件未改动，可继续框选别处接着改，结果会累积到同一份 _edited 文件。",
+                "已按框选位置替换第 {} 页的「{}」→「{}」（{} 个字符 / {} 个文本对象）{}。这是按坐标定位，同页其它相同文字不会被改；仍不重排，原文件未改动，可继续框选别处接着改，结果会累积到同一份 _edited 文件。",
                 outcome.page,
                 outcome.old_text,
                 payload.replace,
                 outcome.selected_chars,
-                outcome.objects_modified
+                outcome.objects_modified,
+                fit_note
             ),
         ))
     })

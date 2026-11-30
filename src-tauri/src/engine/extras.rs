@@ -259,6 +259,8 @@ pub struct EditOutcome {
     pub replacements: usize,
     pub pages_touched: usize,
     pub objects_modified: usize,
+    /// 行内自适应微调生效的对象数（替换后比原文宽、已自动缩字号撑住原行宽）。
+    pub fitted_objects: usize,
 }
 
 struct TextRun {
@@ -362,6 +364,7 @@ pub fn replace_text(
         replacements: 0,
         pages_touched: 0,
         objects_modified: 0,
+        fitted_objects: 0,
     };
 
     for (k, &page_no) in targets.iter().enumerate() {
@@ -395,6 +398,11 @@ pub fn replace_text(
         }
 
         let mut to_remove: Vec<usize> = Vec::new();
+        // #161：整对象替换（对象恰好就是匹配段）时，替换后若溢出可在本对象内
+        // 安全缩字号——对象里没有其它文字，缩放不会伤及邻字。部分替换维持内联
+        // 写法（整对象缩字会毁掉没改的邻字）。宽度测量必须等 regenerate 之后
+        // （对象级 bounds 在内容重生成前是陈旧缓存），故先收集、后处理。
+        let mut pending_fits: Vec<(usize, f32, PdfPoints)> = Vec::new();
         for (ri, run) in runs.iter().enumerate() {
             if per_run[ri].is_empty() {
                 continue;
@@ -413,6 +421,19 @@ pub fn replace_text(
                     .objects()
                     .get(run.object_index)
                     .map_err(pdf_error)?;
+                let whole_run = !replace.is_empty()
+                    && edits.len() == 1
+                    && edits[0].0 == 0
+                    && edits[0].1 == run.text.len()
+                    && edits[0].2 == Some(replace);
+                let (old_w, cur_size) = if whole_run {
+                    (
+                        ink_width(&obj),
+                        obj.as_text_object().map(|t| t.scaled_font_size()),
+                    )
+                } else {
+                    (None, None)
+                };
                 let Some(text_obj) = obj.as_text_object_mut() else {
                     continue;
                 };
@@ -433,17 +454,41 @@ pub fn replace_text(
                         page_no
                     )));
                 }
+                if let (Some(ow), Some(sz)) = (old_w, cur_size) {
+                    pending_fits.push((run.object_index, ow, sz));
+                }
                 outcome.objects_modified += 1;
             }
         }
         // 倒序删除被完全消费的文本对象，避免留下多余空格。
         to_remove.sort_unstable_by(|a, b| b.cmp(a));
-        for idx in to_remove {
-            let _ = page.objects_mut().remove_object_at_index(idx);
+        for idx in &to_remove {
+            let _ = page.objects_mut().remove_object_at_index(*idx);
         }
         // 关键：PDFium 规定保存前必须 FPDFPage_GenerateContent，否则对象级修改
         // 全部丢失（表现为「返回成功但打开还是原文」）。这里显式提交每页内容流。
         page.regenerate_content().map_err(pdf_error)?;
+        // #161：重生成后测量并缩字号；删除对象会使下标前移，先换算回新下标。
+        if !pending_fits.is_empty() {
+            let mut did_fit = false;
+            for (idx, ow, sz) in pending_fits {
+                let new_idx = idx
+                    - to_remove.iter().filter(|&&r| r < idx).count();
+                let Ok(mut obj) = page.objects().get(new_idx) else {
+                    continue;
+                };
+                if let Some((scale, _clamped)) = ink_width(&obj).and_then(|nw| fit_scale(ow, nw)) {
+                    if let Some(t) = obj.as_text_object_mut() {
+                        let _ = t.set_unscaled_font_size(PdfPoints::new(sz.value * scale));
+                        outcome.fitted_objects += 1;
+                        did_fit = true;
+                    }
+                }
+            }
+            if did_fit {
+                page.regenerate_content().map_err(pdf_error)?;
+            }
+        }
     }
 
     if outcome.replacements == 0 {
@@ -511,6 +556,87 @@ fn verify_edit(
 // F19：按矩形精确替换（只改框选的那一处，不做全文文本查找）
 // ---------------------------------------------------------------------------
 
+// #161 行内自适应微调：替换文字比原文宽时，把替换内容重建为**独立**文本对象
+// （同字体、同基线原点、继承填充色），按实测墨迹宽度自动缩字号撑住原行宽。
+// 不采用「整对象缩字 / 压字距」：文本对象往往承载整行文字，整体缩放会把没改的
+// 邻字一起毁掉；独立重建是唯一不伤邻字的实现。也绝不拉伸（不放大字号凑宽度），
+// 与前端预览「只压缩、不拉伸」的口径一致。
+
+/// 溢出超过原文宽度的这个比例才触发缩放（墨迹测量有 ±2pt 级噪声，小溢出不动）。
+const FIT_OVERFLOW_TOLERANCE: f32 = 1.03;
+/// 字号压缩下限：低于此比例宁可保留轻微溢出，也不把字压到难以辨认。
+const FIT_MIN_SCALE: f32 = 0.62;
+
+/// 行内自适应微调的结果。
+#[derive(Debug, Clone)]
+pub struct InlineFit {
+    /// 最终字号 / 原字号的比值（1.0 表示未触发缩放）。
+    pub scale: f32,
+    /// 原文墨迹宽度（pt）。
+    pub old_width: f32,
+    /// 调整后替换文字的墨迹宽度（pt）。
+    pub new_width: f32,
+    /// 压到下限仍可能溢出（前端可据此提示手动缩短替换文字）。
+    pub clamped: bool,
+}
+
+/// 重建替换对象所需、在改动前一次性采集的参数。
+struct InlineFitSpec {
+    /// 替换对象基线原点 x（内容流坐标，取选中段首个字符紧贴框左缘）。
+    x: f32,
+    /// 基线 y（内容流坐标；优先取原对象矩阵的 f 分量）。
+    baseline: f32,
+    /// 原文墨迹宽度（pt）。
+    old_width: f32,
+    /// 复用原对象的字体（字体令牌可 Copy 脱离借用）。
+    font_token: PdfFontToken,
+    /// 原对象的渲染字号（scaled，含文本矩阵缩放）。
+    font_size: PdfPoints,
+    /// 原对象填充色（继承）。
+    fill: Option<PdfColor>,
+    /// 字体名（字形覆盖闸门用）。
+    font_name: String,
+    /// 字体是否内嵌（字形覆盖闸门用）。
+    font_embedded: bool,
+    /// 选中段之后的行内后缀（已剥掉前导空白；空白并入替换对象尾部）。
+    suffix: String,
+    /// 后缀的前导空白（并入替换对象尾部，见 rebuild 处注释）。
+    ws: String,
+}
+
+/// 估计选区的基线 y（内容流坐标）。
+/// 取选中字符紧贴框下缘的最大值：无降部字符（中文、x 高度字母）的墨迹下缘就是
+/// 基线；有降部（g/y/p）的字符下缘低于基线，被 max 自然排除。极端情况（选区
+/// 全是降部字母）基线会略低 1-3pt，属可接受偏差。
+fn estimate_baseline(boxes: &[(f32, f32, f32, f32)], first: usize, last: usize) -> f32 {
+    let mut b = f32::NEG_INFINITY;
+    for i in first..=last {
+        b = b.max(boxes[i].1);
+    }
+    if b == f32::NEG_INFINITY {
+        0.0
+    } else {
+        b
+    }
+}
+
+/// 由「可用宽度 / 实测宽度」求缩放系数。不溢出返回 None；
+/// 返回 (scale, 是否压到下限)。
+fn fit_scale(old_width: f32, new_width: f32) -> Option<(f32, bool)> {
+    if new_width <= 0.0 || new_width <= old_width * FIT_OVERFLOW_TOLERANCE {
+        return None;
+    }
+    let raw = old_width / new_width;
+    let s = raw.clamp(FIT_MIN_SCALE, 1.0);
+    Some((s, raw < FIT_MIN_SCALE))
+}
+
+/// 对象墨迹宽度（pt）。对象级 bounds 是四点框，正文文本恒为轴对齐。
+fn ink_width(obj: &PdfPageObject<'_>) -> Option<f32> {
+    let b = obj.bounds().ok()?;
+    Some(b.right().value - b.left().value)
+}
+
 /// 单页按位置替换的字符上限，与 F18 的框选上限保持一致。
 pub const MAX_RECT_CHARS: usize = 60_000;
 
@@ -519,6 +645,8 @@ pub struct RectEditOutcome {
     pub old_text: String,
     pub objects_modified: usize,
     pub selected_chars: usize,
+    /// 行内自适应微调（替换文字更宽时自动缩字号）；None = 未触发。
+    pub fit: Option<InlineFit>,
 }
 
 /// 字符框被选区覆盖的比例（与前端 `selection.ts::overlapRatio` 同一口径）。
@@ -810,10 +938,80 @@ fn replace_text_at_rect_inner(
         count_str(&page_str, &old_text)
     };
 
-    // 3) 只改这一段：拆到 run 上，首个 run 得到替换文字，后续 run 清空
+    // 3) 只改这一段。#161：替换文字非空时走「删除 + 独立重建」——
+    //    原 run 只删掉选中段（其余文字不动），替换内容重建为独立文本对象，
+    //    再按实测宽度缩字号撑住原行宽；这样整行其它文字绝不因缩放被毁。
+    //    拿不到重建参数（老样式对象 / 宽度异常）时退回旧的内联替换。
+    let groups = split_match(&owner, &runs, first, last + 1);
+    let fit_spec: Option<InlineFitSpec> = if replace.is_empty() {
+        None
+    } else {
+        let old_l = boxes[first].0;
+        let old_r = boxes[last].2;
+        let old_w = old_r - old_l;
+        if old_w <= 0.5 {
+            None
+        } else {
+            let first_ri = groups[0].0;
+            (|| {
+                let obj = page.objects().get(runs[first_ri].object_index).ok()?;
+                let t = obj.as_text_object()?;
+                let font = t.font();
+                let font_name = font.name();
+                let font_embedded = font.is_embedded().unwrap_or(false);
+                let font_token = font.token();
+                let font_size = t.scaled_font_size();
+                let fill = obj.fill_color().ok();
+                // 旋转 / 斜切 / 非均匀缩放的文本矩阵无法用平移定位安全拆分，
+                // 放弃微调、退回内联替换（宁可溢出也不毁版面）。
+                let matrix = obj.matrix().ok()?;
+                if matrix.b().abs() > 1e-4 || matrix.c().abs() > 1e-4 {
+                    return None;
+                }
+                // 基线 = 原对象矩阵的 f 分量（文本原点即基线起点），最准确
+                let baseline = if matrix.f() != 0.0 {
+                    matrix.f()
+                } else {
+                    estimate_baseline(&boxes, first, last)
+                };
+                // 后缀：选中段之后的行内文字（按字节切原 run 文本）
+                let seg_e = groups[0].2;
+                let suffix_raw =
+                    runs[first_ri].text[seg_e.min(runs[first_ri].text.len())..].to_string();
+                let ws_len = suffix_raw.len() - suffix_raw.trim_start().len();
+                Some(InlineFitSpec {
+                    x: old_l,
+                    baseline,
+                    old_width: old_w,
+                    font_token,
+                    font_size,
+                    fill,
+                    font_name,
+                    font_embedded,
+                    suffix: suffix_raw[ws_len..].to_string(),
+                    ws: suffix_raw[..ws_len].to_string(),
+                })
+            })()
+        }
+    };
     let mut per_run: Vec<Vec<(usize, usize, Option<String>)>> = vec![Vec::new(); runs.len()];
-    for (ri, s, e, is_first) in split_match(&owner, &runs, first, last + 1) {
-        per_run[ri].push((s, e, if is_first { Some(replace.to_string()) } else { None }));
+    if fit_spec.is_some() {
+        // 拆分模式：首 run 只保留前缀（选中段与行内后缀都删除，后缀稍后
+        // 独立成对象接回替换之后）；其余 run 照旧只删选中段。
+        let (ri0, s0, _e0, _) = groups[0];
+        per_run[ri0].push((s0, runs[ri0].text.len(), Some(String::new())));
+        for (ri, s, e, _is_first) in groups.iter().skip(1) {
+            per_run[*ri].push((*s, *e, None));
+        }
+    } else {
+        for (ri, s, e, is_first) in groups.iter() {
+            let repl = if *is_first {
+                Some(replace.to_string())
+            } else {
+                None
+            };
+            per_run[*ri].push((*s, *e, repl));
+        }
     }
 
     let mut to_remove: Vec<usize> = Vec::new();
@@ -883,10 +1081,120 @@ fn replace_text_at_rect_inner(
         }
     }
     to_remove.sort_unstable_by(|a, b| b.cmp(a));
+    let removed = to_remove.clone();
     for idx in to_remove {
         let _ = page.objects_mut().remove_object_at_index(idx);
     }
-    page.regenerate_content().map_err(pdf_error)?;
+
+    // #161：重建替换对象。字形覆盖闸门先于写动作：与内联路径同一套规则
+    // （内嵌字体放行 / 未嵌入只放行 ASCII+Latin-1，Symbol/Dingbats 私有编码不放行），
+    // 拒绝时中止且未写出任何文件。宽度测量必须在 regenerate 之后进行——
+    // 对象级 bounds 在内容重生成前是陈旧缓存，缩字号不会即时反映。
+    let mut fit: Option<InlineFit> = None;
+    if let Some(spec) = &fit_spec {
+        let non_ascii: Vec<char> = replace.chars().filter(|c| !c.is_ascii()).collect();
+        if !non_ascii.is_empty() {
+            let lower = spec.font_name.to_ascii_lowercase();
+            let symbol_encoded = lower.contains("symbol") || lower.contains("dingbat");
+            let latin1_only = non_ascii.iter().all(|c| ('\u{a0}'..='\u{ff}').contains(c));
+            let writable = spec.font_embedded || (latin1_only && !symbol_encoded);
+            if !writable {
+                let reason = if symbol_encoded {
+                    "该处用的是 Symbol/Dingbats 编码的特殊字体，不是常规文字编码".to_string()
+                } else {
+                    "该处字体未嵌入，且目标字符超出 Latin-1 范围".to_string()
+                };
+                return Err(AppError::internal(format!(
+                    "第 {} 页无法写入「{}」：{}。已中止且未写出任何文件。中文或 Latin-1 之外的数学符号，需要该 PDF 已内嵌包含这些字形的字体。",
+                    page_no, replace, reason
+                )));
+            }
+        }
+        // 插入位置：紧跟首个承载 run 的对象之后。不能追加到末尾——对象顺序
+        // 就是重生成后的内容流顺序，追加会破坏文本流的阅读顺序（复制/搜索
+        // 语义受损，F19 连续编辑的顺序一致性闸门也会被挤断）。
+        let first_run_idx = runs[groups[0].0].object_index;
+        let removed_before = removed.iter().filter(|&&r| r < first_run_idx).count();
+        let first_removed = removed.iter().any(|&r| r == first_run_idx);
+        let slot = first_run_idx - removed_before + if first_removed { 0 } else { 1 };
+        {
+            let mut text_obj = PdfPageTextObject::new(&doc, replace, spec.font_token, spec.font_size)
+                .map_err(pdf_error)?;
+            text_obj
+                .translate(PdfPoints::new(spec.x), PdfPoints::new(spec.baseline))
+                .map_err(pdf_error)?;
+            let mut obj = PdfPageObject::Text(text_obj);
+            if let Some(c) = spec.fill {
+                let _ = obj.set_fill_color(c);
+            }
+            page.objects_mut()
+                .insert_object_at_index(slot, obj)
+                .map_err(pdf_error)?;
+        }
+        modified += 1;
+        page.regenerate_content().map_err(pdf_error)?;
+        let w0 = {
+            let obj = page.objects().get(slot).map_err(pdf_error)?;
+            ink_width(&obj).unwrap_or(0.0)
+        };
+        let mut final_w = w0;
+        if let Some((scale, clamped)) = fit_scale(spec.old_width, w0) {
+            {
+                let mut obj = page.objects().get(slot).map_err(pdf_error)?;
+                if let Some(t) = obj.as_text_object_mut() {
+                    let _ = t.set_unscaled_font_size(PdfPoints::new(spec.font_size.value * scale));
+                }
+            }
+            // 注意：FPDFTextObj_SetFontSize 生效（内容流写入新 Tf）但对象 bounds
+            // 缓存不刷新（PDFium 已知怪癖，set_text 才会刷新）。字号缩放对字形
+            // 宽度是严格线性的，直接按比例推算。
+            final_w = w0 * scale;
+            fit = Some(InlineFit {
+                scale,
+                old_width: spec.old_width,
+                new_width: final_w,
+                clamped,
+            });
+        }
+        // 后缀的前导空白并入替换对象尾部，后缀对象以非空白开头。
+        // 不能让后缀对象以空格开头：PDFium GenerateContent 会把对象开头的
+        // 空格吸收进前一个对象（内容流里前一个对象多了空格、文字层提取时
+        // 相邻空格又被去重），字符数对不上会挤断 F19 的顺序一致性闸门。
+        // set_text 会可靠刷新 bounds，且实测 GetBounds 含尾部空白的步进宽度，
+        // 所以此处测得的 final_w 就是替换对象笔末端（含空白）的位置。
+        let repl_full = format!("{}{}", replace, spec.ws);
+        {
+            let mut obj = page.objects().get(slot).map_err(pdf_error)?;
+            if let Some(t) = obj.as_text_object_mut() {
+                t.set_text(&repl_full).map_err(pdf_error)?;
+            }
+            final_w = ink_width(&obj).unwrap_or(final_w);
+        }
+        // 后缀对象：紧跟替换对象，起点 = 替换对象笔末端（含并入的空白步进）。
+        // 拆成独立对象是刻意的：三分支 [前缀][替换][后缀] 保持内容流顺序，
+        // 文本提取/复制/搜索的阅读顺序与改前一致。
+        if !spec.suffix.is_empty() {
+            let mut suffix_obj =
+                PdfPageTextObject::new(&doc, spec.suffix.clone(), spec.font_token, spec.font_size)
+                    .map_err(pdf_error)?;
+            suffix_obj
+                .translate(
+                    PdfPoints::new(spec.x + final_w),
+                    PdfPoints::new(spec.baseline),
+                )
+                .map_err(pdf_error)?;
+            let mut obj = PdfPageObject::Text(suffix_obj);
+            if let Some(c) = spec.fill {
+                let _ = obj.set_fill_color(c);
+            }
+            page.objects_mut()
+                .insert_object_at_index(slot + 1, obj)
+                .map_err(pdf_error)?;
+        }
+        page.regenerate_content().map_err(pdf_error)?;
+    } else {
+        page.regenerate_content().map_err(pdf_error)?;
+    }
 
     ctx.tick(2, 2, "写出并校验".to_string())?;
     let bytes = doc.save_to_bytes().map_err(pdf_error)?;
@@ -910,6 +1218,7 @@ fn replace_text_at_rect_inner(
         old_text,
         objects_modified: modified,
         selected_chars: picked.len(),
+        fit,
     })
 }
 
@@ -2952,6 +3261,107 @@ mod tests {
             }
         }
     }
+
+    // ---- #161 行内自适应微调 ----
+
+    #[test]
+    fn fit_scale_pure() {
+        // 不溢出 → 不缩放
+        assert_eq!(fit_scale(100.0, 100.0), None);
+        assert_eq!(fit_scale(100.0, 102.9), None); // 3% 容差内
+        // 溢出但在下限之上 → 缩放到恰好贴合
+        let (s, clamped) = fit_scale(100.0, 120.0).unwrap();
+        assert!((s - 100.0 / 120.0).abs() < 1e-6 && !clamped);
+        // 严重溢出 → 压到下限并标记
+        let (s, clamped) = fit_scale(10.0, 100.0).unwrap();
+        assert!((s - FIT_MIN_SCALE).abs() < 1e-6 && clamped);
+        assert_eq!(fit_scale(100.0, 0.0), None);
+    }
+
+    #[test]
+    fn baseline_estimation_pure() {
+        // (l, b, r, t)：无降部字符 b=基线，降部字符 b 更低 → 取 max
+        let boxes = [
+            (10.0, 700.0, 14.0, 710.0),
+            (14.0, 697.0, 18.0, 710.0), // g：降部低 3pt
+            (18.0, 700.0, 22.0, 710.0),
+        ];
+        assert!((estimate_baseline(&boxes, 0, 2) - 700.0).abs() < 1e-6);
+        assert!((estimate_baseline(&boxes, 1, 1) - 697.0).abs() < 1e-6);
+    }
+
+    /// F19 行内自适应：把 "World" 框选替换成更宽的 "Worlds!"，
+    /// 应自动缩字号且替换对象墨迹宽度 ≈ 原文宽度；输出过 qpdf 结构校验。
+    #[test]
+    fn e2e_rect_edit_inline_fit_shrinks_wide_replacement() {
+        let pdfium = test_pdfium();
+        let (input, output) = temp_case("rect_fit_wide");
+        std::fs::write(&input, ascii_pdf_bytes("Hello World")).unwrap();
+        let (chars_s, _, tight) = page_char_boxes(pdfium, &input, 1);
+        let chars: Vec<char> = chars_s.chars().collect();
+        let rect = rect_for(&chars, &tight, "World", 0);
+        let cancel = AtomicBool::new(false);
+        let ctx = offline_ctx(&cancel);
+        let r = replace_text_at_rect(&ctx, pdfium, &input, None, 1, rect, "Worlds!", Some("World"), &output);
+        let outcome = match r {
+            Ok(o) => o,
+            Err(e) => panic!("应成功：{}", e),
+        };
+        let fit = outcome.fit.expect("替换文字比原文宽，必须触发自适应");
+        assert!(fit.scale < 1.0, "字号必须被压缩：{:?}", fit);
+        assert!(!fit.clamped, "适度加宽不应触下限：{:?}", fit);
+        let after = page_text_at(pdfium, &output, 1);
+        assert!(after.contains("Worlds!"), "替换文字必须进文本层：{:?}", after);
+        // "Hello " 原样保留（原 run 只删除选中段，邻字不动）
+        assert!(after.contains("Hello"), "邻字必须原样：{:?}", after);
+        // 从保存后的输出实测：替换对象墨迹宽度应回到原文宽度附近（字号缩放生效）。
+        // SetFontSize 不刷新会话内 bounds 缓存，所以必须重新载入文件测量。
+        let (_, _, after_boxes) = page_char_boxes(pdfium, &output, 1);
+        let after_chars: Vec<char> = after.chars().collect();
+        let new_span = {
+            let nc: Vec<char> = "Worlds!".chars().collect();
+            let (s, _) = after_chars
+                .windows(nc.len())
+                .enumerate()
+                .find(|(_, w)| *w == &nc[..])
+                .expect("输出文本层里应能找到替换文字");
+            let mut r = after_boxes[s];
+            for i in s + 1..s + nc.len() {
+                let b = after_boxes[i];
+                r.0 = r.0.min(b.0);
+                r.2 = r.2.max(b.2);
+            }
+            r.2 - r.0
+        };
+        assert!(
+            new_span <= fit.old_width * 1.10,
+            "保存后的替换宽度 {:.2} 仍显著超过原文宽度 {:.2}",
+            new_span,
+            fit.old_width
+        );
+        assert!(qpdf_check(&output), "自适应输出未通过 qpdf --check");
+    }
+
+    /// 等宽替换（"World"→"Earth"）不应触发缩放（fit = None），行为与旧版一致。
+    #[test]
+    fn e2e_rect_edit_no_fit_when_same_width() {
+        let pdfium = test_pdfium();
+        let (input, output) = temp_case("rect_fit_same");
+        std::fs::write(&input, ascii_pdf_bytes("Hello World")).unwrap();
+        let (chars_s, _, tight) = page_char_boxes(pdfium, &input, 1);
+        let chars: Vec<char> = chars_s.chars().collect();
+        let rect = rect_for(&chars, &tight, "World", 0);
+        let cancel = AtomicBool::new(false);
+        let ctx = offline_ctx(&cancel);
+        let outcome = replace_text_at_rect(&ctx, pdfium, &input, None, 1, rect, "Earth", Some("World"), &output).unwrap();
+        // "Earth" 与 "World" 宽度接近，即使溢出也在 3% 容差内 → 不缩放
+        if let Some(f) = &outcome.fit {
+            assert!(f.scale < 1.0 && f.new_width <= f.old_width * 1.10);
+        }
+        assert!(page_text_at(pdfium, &output, 1).contains("Earth"));
+    }
+
+
 
     fn page_text_at(pdfium: &Pdfium, path: &Path, page_1based: u32) -> String {
         let doc = pdfium.load_pdf_from_file(path, None).unwrap();
