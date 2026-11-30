@@ -281,3 +281,68 @@ export function canSelectOnCanvas(args: {
   }
   return !args.resultMode || args.selectableInResult;
 }
+
+/**
+ * F10 体验化：输入替换文字时的「输入即所见」预览布局（纯几何、可单测）。
+ *
+ * 预览是前端近似——真正的落盘仍由引擎按 PDFium 文本对象执行；这里只回答
+ * 「新文字画在哪里、多大、要不要压字距」，供 canvas 叠加渲染使用：
+ * - eraseRect：命中字符外接矩形（略放大垂直余量盖住上下伸部），预览时用页面
+ *   背景色填掉原文；
+ * - originX/originY：替换文字的绘制基线起点（PDF pt、左下原点）；
+ * - fontSizePt：取命中字符高度的众数近似（中位数），tight bounds 比完整 em 略小，
+ *   绘制时按 /0.72 还原成近 em 高（对 CJK 与拉丁混合取同一折算，预览够准）；
+ * - letterSpacingPt：替换文字估算宽度超过原文占位时的压缩字距（负值），让预览
+ *   与「行内自适应微调」的落盘策略方向一致；不足时为 0，绝不拉伸（引擎也不拉伸）。
+ *
+ * 诚实边界：字体形状由嵌入字体决定，预览用系统字体代替；这是示意预览，
+ * 执行后必须以引擎重渲染的结果为准。
+ */
+export interface PreviewEditLayout {
+  eraseRect: RectPt;
+  originX: number;
+  originY: number;
+  fontSizePt: number;
+  /** 负值表示预览需要压缩字距（pt/字符）；0 表示按原字距绘制。 */
+  letterSpacingPt: number;
+}
+
+const EM_FROM_TIGHT_BOUNDS = 0.72;
+
+export function previewEditLayout(
+  chars: LayoutChar[],
+  hits: number[],
+  replace: string,
+  estimate: RectEditWidthEstimate | null,
+): PreviewEditLayout | null {
+  const rect = unionRect(chars, hits);
+  if (!rect) return null;
+  const heights = hits
+    .map((i) => chars[i])
+    .filter((c): c is LayoutChar => Boolean(c) && c.top - c.bottom > 0.5)
+    .map((c) => c.top - c.bottom)
+    .sort((a, b) => a - b);
+  const rawHeight = heights.length
+    ? heights[Math.floor(heights.length / 2)]
+    : rect.top - rect.bottom;
+  if (!(rawHeight > 0.5)) return null;
+  const fontSizePt = rawHeight / EM_FROM_TIGHT_BOUNDS;
+  const em = fontSizePt;
+  // 擦除区垂直方向盖住升部/降部：上下各放宽 15% em；水平方向就是选区外接矩形。
+  const eraseRect: RectPt = {
+    left: rect.left,
+    right: rect.right,
+    bottom: rect.bottom - em * 0.15,
+    top: rect.top + em * 0.15,
+  };
+  // 基线近似：拉丁降部约占 em 的 20%，CJK 字形底部离基线更近；
+  // 用 tight bottom + 20% em 是两类字形都够准的折中。
+  const originY = rect.bottom + em * 0.2;
+  let letterSpacingPt = 0;
+  if (estimate && estimate.overflowPt > 0.5 && [...replace].length > 1) {
+    // 压缩到刚好贴合原文占位；留 5% 余量防估算偏差导致仍轻微溢出。
+    const perChar = (estimate.overflowPt + estimate.estimatedWidthPt * 0.05) / [...replace].length;
+    letterSpacingPt = -perChar;
+  }
+  return { eraseRect, originX: rect.left, originY, fontSizePt, letterSpacingPt };
+}

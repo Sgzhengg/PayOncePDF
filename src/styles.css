@@ -1452,6 +1452,55 @@ html[data-theme="dark"] .viewer-hit {
   background: color-mix(in srgb, var(--accent) 38%, transparent);
 }
 
+/* ── F10 体验化：输入即所见叠加层 + 就地编辑气泡 ───────────────────── */
+.viewer-overlay-canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none;
+}
+.viewer-edit-bubble {
+  position: absolute;
+  transform: translateY(calc(-100% - 10px));
+  width: 280px;
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 8px; border-radius: var(--radius-sm);
+  background: var(--surface); border: 1px solid var(--border);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
+  z-index: 5;
+}
+.viewer-edit-bubble-orig {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+}
+.viewer-edit-bubble-tag {
+  flex: 0 0 auto; padding: 1px 6px; border-radius: 999px;
+  font-size: 10px; font-weight: 700; color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+}
+.viewer-edit-bubble-text {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px; color: var(--text);
+}
+.viewer-edit-bubble-input {
+  width: 100%; height: 28px; padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+  border-radius: var(--radius-sm);
+  background: var(--surface-2); color: var(--text); font-size: 12.5px;
+}
+.viewer-edit-bubble-input:focus-visible {
+  outline: 2px solid var(--focus); outline-offset: 1px;
+}
+.viewer-edit-bubble-foot {
+  display: flex; align-items: center; gap: 6px;
+}
+.viewer-edit-bubble-foot .viewer-sel-count,
+.viewer-edit-bubble-foot .viewer-sel-warn {
+  flex: 1 1 auto; min-width: 0;
+  font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.viewer-edit-bubble .viewer-btn:disabled { opacity: .45; }
+/* 气泡位于页面顶端时翻到选区下方，避免被裁掉 */
+.viewer-edit-bubble.bubble-below { transform: translateY(10px); }
+
 /* ==========================================================================
    v3 可折叠布局（2026-11-21，真机反馈：文档画布被上下挤成一条）
    左栏 / 右栏 / 底部「文件与导入」都可收起。收起是把网格列宽压到 0 并隐藏子元素，

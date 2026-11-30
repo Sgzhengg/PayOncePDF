@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import {
   IS_TAURI,
@@ -22,6 +22,7 @@ import {
   estimateRectEditWidth,
   expandToLines,
   hitCharIndices,
+  previewEditLayout,
   screenRectToPdfRect,
   selectedText,
   unionRect,
@@ -141,6 +142,10 @@ export function PdfPreview({
   const [overflowAck, setOverflowAck] = useState(false);
   const [annotKind, setAnnotKind] = useState<AnnotKind>("highlight");
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  // F10 体验化：页面位图与「输入即所见」叠加画布
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const overlayRef = useRef<HTMLCanvasElement | null>(null);
+  const bubbleInputRef = useRef<HTMLInputElement | null>(null);
 
   const canPreview = IS_TAURI && Boolean(filePath) && isPdf(fileName);
   const pages = info?.pages ?? 0;
@@ -324,10 +329,13 @@ export function PdfPreview({
     Boolean(selRect) && replaceValue.length > 0 && textOverride === null && Boolean(onRectEdit);
   // 宽度溢出预警：用选中字符框的真实宽度反推字宽，估算替换后是否可能压到右侧。
   // 手改了「选中文字」时 selText 与选区已脱钩，估算无意义，不显示预警。
-  const widthEstimate =
-    textOverride === null && replaceValue.length > 0
+  // useMemo 固定引用：叠加画布效果依赖它，避免拖拽期间每次 move 都重绘大图。
+  const widthEstimate = useMemo(
+    () => (textOverride === null && replaceValue.length > 0
       ? estimateRectEditWidth(chars, hits, replaceValue)
-      : null;
+      : null),
+    [chars, hits, replaceValue, textOverride],
+  );
   const mayOverflow = Boolean(widthEstimate?.likelyOverflow);
   // 有溢出风险时，必须由用户明确确认过「仍要改」才放行；这是预警不是阻断。
   const rectEditReady = rectEditBaseReady && (!mayOverflow || overflowAck);
@@ -342,6 +350,110 @@ export function PdfPreview({
       expected: selText,
     });
   };
+
+  const clearSelection = () => {
+    setHits([]);
+    setSelRect(null);
+    setTextOverride(null);
+    setReplaceValue("");
+    setOverflowAck(false);
+  };
+
+  // 气泡出现后自动聚焦替换输入框，键盘流：输入 → Enter 执行 / Esc 取消。
+  useEffect(() => {
+    if (hasSelection) bubbleInputRef.current?.focus();
+  }, [hasSelection]);
+
+  // F10 体验化：输入即所见。把页面位图画到叠加画布 → 采样背景色擦掉选区原文 →
+  // 按命中字符高度推字号、按估算压字距，把替换文字就地画回去。
+  // 纯前端 canvas 操作，不调用引擎、不产生文件；引擎落盘仍走 F19 的安全路径。
+  useEffect(() => {
+    const canvas = overlayRef.current;
+    const img = imgRef.current;
+    if (!canvas || !img || !image || !layout) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const reset = () => { ctx.clearRect(0, 0, canvas.width, canvas.height); };
+    if (!canSelect || !hasSelection || replaceValue.length === 0 || textOverride !== null) {
+      reset();
+      return;
+    }
+    const estimate = widthEstimate;
+    const layout2 = previewEditLayout(chars, hits, replaceValue, estimate);
+    if (!layout2) { reset(); return; }
+
+    const draw = () => {
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0);
+      const sx = canvas.width / layout.pageWidthPt;
+      const sy = canvas.height / layout.pageHeightPt;
+      const r = layout2.eraseRect;
+      const rx = r.left * sx;
+      const ry = (layout.pageHeightPt - r.top) * sy;
+      const rw = (r.right - r.left) * sx;
+      const rh = (r.top - r.bottom) * sy;
+
+      // 背景色：取擦除区上方一条带（避开文字笔画），按中位数取色；
+      // 顶边越界时改用下方条带，仍取不到就退回白色。
+      const bandH = Math.max(2, Math.round(rh * 0.35));
+      const sampleY = ry - bandH - 2 >= 0
+        ? Math.max(0, Math.round(ry - bandH - 2))
+        : Math.min(canvas.height - 1, Math.round(ry + rh + 2));
+      const colors: number[][] = [];
+      try {
+        for (let x = Math.max(0, Math.round(rx)); x < Math.min(canvas.width, rx + rw); x += 3) {
+          const d = ctx.getImageData(x, Math.max(0, sampleY), 1, 1).data;
+          colors.push([d[0], d[1], d[2]]);
+        }
+      } catch { /* 跨域污染等异常时退回白色 */ }
+      let bg = "#ffffff";
+      if (colors.length) {
+        const med = (arr: number[]) => arr.sort((a, b) => a - b)[Math.floor(arr.length / 2)];
+        bg = `rgb(${med(colors.map((c) => c[0]))},${med(colors.map((c) => c[1]))},${med(colors.map((c) => c[2]))})`;
+      }
+      ctx.fillStyle = bg;
+      ctx.fillRect(rx, ry, rw, rh);
+
+      // 文字颜色：取擦除区内最暗的 1/4 像素的中位数（文字笔画色）。
+      let fg = "#1a1a1a";
+      try {
+        const ink = ctx.getImageData(rx, ry, Math.max(1, Math.round(rw)), Math.max(1, Math.round(rh))).data;
+        const lum: number[] = [];
+        for (let i = 0; i < ink.length; i += 4) {
+          lum.push(0.299 * ink[i] + 0.587 * ink[i + 1] + 0.114 * ink[i + 2]);
+        }
+        const sorted = [...lum].sort((a, b) => a - b);
+        const cut = sorted[Math.max(0, Math.floor(sorted.length * 0.25))];
+        const darkR: number[] = []; const darkG: number[] = []; const darkB: number[] = [];
+        for (let i = 0, j = 0; i < ink.length; i += 4, j += 1) {
+          if (lum[j] <= cut) { darkR.push(ink[i]); darkG.push(ink[i + 1]); darkB.push(ink[i + 2]); }
+        }
+        if (darkR.length > 4) {
+          const med = (arr: number[]) => arr.sort((a, b) => a - b)[Math.floor(arr.length / 2)];
+          fg = `rgb(${med(darkR)},${med(darkG)},${med(darkB)})`;
+        }
+      } catch { /* 退回深灰 */ }
+
+      const fontSizePx = Math.max(6, layout2.fontSizePt * sy);
+      ctx.fillStyle = fg;
+      ctx.font = `${fontSizePx}px "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Hiragino Sans GB", sans-serif`;
+      ctx.textBaseline = "alphabetic";
+      // 宽度预警时压缩字距，让预览与「行内微调」的落盘方向一致（只在溢出时压，绝不拉伸）。
+      const spacing = layout2.letterSpacingPt * sx;
+      if (spacing < 0) {
+        (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${spacing.toFixed(2)}px`;
+      } else {
+        (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = "0px";
+      }
+      ctx.fillText(replaceValue, layout2.originX * sx, (layout.pageHeightPt - layout2.originY) * sy);
+    };
+
+    if (img.complete) draw();
+    else { img.onload = draw; }
+    return () => { img.onload = null; };
+  }, [canSelect, hasSelection, replaceValue, textOverride, widthEstimate, chars, hits, image, layout]);
 
   const apply = (tool: SelectionTool) => {
     if (!unique || !layout || !onApplySelection) return;
@@ -464,7 +576,70 @@ export function PdfPreview({
                 })}
               </div>
             ) : null}
+            {/* F10 体验化：输入即所见叠加层（画在命中高亮之上，pointer-events 关闭） */}
+            <canvas ref={overlayRef} className="viewer-overlay-canvas" aria-hidden="true" />
             {marquee ? <div className="viewer-marquee" style={marquee} aria-hidden="true" /> : null}
+            {/* F10 体验化：就地编辑气泡——框选后原位输入，Enter 执行 / Esc 取消。
+                底部动作条保留完整功能，气泡是快路径。 */}
+            {canSelect && hasSelection && selRect && layout ? (
+              <div
+                className={`viewer-edit-bubble${(selRect.top / layout.pageHeightPt) > 0.82 ? " bubble-below" : ""}`}
+                style={{
+                  left: `min(${((selRect.left / layout.pageWidthPt) * 100).toFixed(2)}%, calc(100% - 300px))`,
+                  top: `${(((layout.pageHeightPt - selRect.top) / layout.pageHeightPt) * 100).toFixed(2)}%`,
+                }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerUp={(e) => e.stopPropagation()}
+              >
+                <div className="viewer-edit-bubble-orig" title={selText}>
+                  <span className="viewer-edit-bubble-tag">选中</span>
+                  <span className="viewer-edit-bubble-text">{selText}</span>
+                </div>
+                <input
+                  ref={bubbleInputRef}
+                  className="viewer-edit-bubble-input"
+                  aria-label="就地替换输入"
+                  placeholder="输入替换后的文字"
+                  value={replaceValue}
+                  onChange={(e) => {
+                    setReplaceValue(e.target.value);
+                    setOverflowAck(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") { e.preventDefault(); applyRectEdit(); }
+                    else if (e.key === "Escape") { e.preventDefault(); clearSelection(); }
+                  }}
+                />
+                <div className="viewer-edit-bubble-foot">
+                  {widthEstimate ? (
+                    <span className={mayOverflow ? "viewer-sel-warn" : "viewer-sel-count"}>
+                      估 {widthEstimate.estimatedWidthPt.toFixed(1)} / 原 {widthEstimate.originalWidthPt.toFixed(1)} pt
+                      {mayOverflow ? " · 可能压右侧" : ""}
+                    </span>
+                  ) : <span className="viewer-sel-count">&nbsp;</span>}
+                  <button
+                    type="button"
+                    className="viewer-btn viewer-btn-accent"
+                    disabled={!rectEditReady}
+                    title="按框选坐标就地替换（Enter）"
+                    onClick={applyRectEdit}
+                  >改这一处 ⏎</button>
+                  <button
+                    type="button"
+                    className="viewer-btn"
+                    title="取消本次选区（Esc）"
+                    onClick={clearSelection}
+                  >Esc</button>
+                </div>
+                {mayOverflow && widthEstimate && !overflowAck ? (
+                  <button
+                    type="button"
+                    className="viewer-btn viewer-btn-warn"
+                    onClick={() => setOverflowAck(true)}
+                  >宽度有风险，仍要改（点一次放行）</button>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         ) : canPreview ? (
           <div className="viewer-paper viewer-paper-loading" aria-live="polite">
