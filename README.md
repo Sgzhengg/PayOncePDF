@@ -16,8 +16,8 @@
 - 技术栈：Tauri 2.12（Rust）+ React 19 + TypeScript；一套代码，Windows 10/11 + macOS 11+（Apple Silicon & Intel）双平台。
 - 需求文档：`docs/requirements/PRD.md`（项目内副本，原始位置 `E:\PainRadar\docs\pdf-launch\PRD.md`）；接口契约：`CONTRACT.md`（命令、错误码、验收映射，所有开发以此为准）。
 - 第二轮实测（对标补齐后）：`npm run build` 61 modules 通过、`cargo check --lib` 0 warning / 0 error、`cargo test --lib -- --test-threads=1` **28 PASS / 0 FAIL**（含 11 项真实 PDF 文件 + PDFium DLL + `qpdf --check` 文件级端到端）、UI 交互冒烟 **20 PASS / 0 FAIL**（15 入口）、验收 smoke **9 PASS / 0 FAIL / 14 SKIP(manual)**。详见 `docs/test-report.md` §13 与 `docs/pdfgear-parity-matrix.md` §2.2。
-- 当前有效安装包：**`PayOnce-PDF-Setup-1.0.2.exe`（19.13 MiB / 20,055,059 B，含 F1–F21 + 扫描件就地改字 + 行内自适应微调 + 性能基准 + UI 折叠/右键菜单 + Mac 渠道识别）+ 更新签名 `.sig`**（开发密钥，`version:1.0.2`），位于 `src-tauri/target/release/bundle/nsis/`；SHA-256 `9d4a4fb6f0b12a507b2d02fb3d0c487ba1bd5fd2c3445c0749bf63c51a5683b9`，重建与验签见 `docs/test-report.md` §42，发版记录见 §54。上一版 `PayOnce-PDF-Setup-1.0.1.exe`（18.48 MiB / 19,375,119 B，SHA-256 `39121646…e67147`）与更早的 `PayOnce-PDF-Setup-1.0.0.exe`（30.25 MiB / 31,719,938 B，SHA-256 `8307c7b5…6d2d92`）等历史包均不得再对外分发。
-- **诚实边界**：安装包**没有 EV/Authenticode 签名**、macOS 公证、Gumroad 密钥发放、真机双平台端到端测试均未完成。2026-11-25 起对外提供下载，2026-12-01 已发 1.0.2（`https://dl.payoncepdf.com/v1.0.2/`，附 `SHA256SUMS.txt`），但**仍是未签名包**：Windows 会提示未知发布者，官网已如实披露，不要把它描述成已签名或已公证。
+- 当前有效安装包：**`PayOnce-PDF-Setup-1.0.3.exe`（19.15 MiB / 20,079,521 B，含 F1–F21 + 扫描件就地改字 + 行内自适应微调 + 性能基准 + UI 折叠/右键菜单 + Mac 渠道识别）+ 更新签名 `.sig`**（开发密钥，`version:1.0.3`），位于 `src-tauri/target/release/bundle/nsis/`；SHA-256 `6cf65339427c43b32f085d1769e295106e3d2eee5fe2259810720982b6e55ba1`，重建与验签见 `docs/test-report.md` §42，发版记录见 §54（1.0.2）与 §55（1.0.3）。上一版 `PayOnce-PDF-Setup-1.0.1.exe`（18.48 MiB / 19,375,119 B，SHA-256 `39121646…e67147`）与更早的 `PayOnce-PDF-Setup-1.0.0.exe`（30.25 MiB / 31,719,938 B，SHA-256 `8307c7b5…6d2d92`）等历史包均不得再对外分发。
+- **诚实边界**：安装包**没有 EV/Authenticode 签名**、macOS 公证、Gumroad 密钥发放、真机双平台端到端测试均未完成。2026-11-25 起对外提供下载，2026-12-01 已发 1.0.3（`https://dl.payoncepdf.com/v1.0.3/`，附 `SHA256SUMS.txt`），但**仍是未签名包**：Windows 会提示未知发布者，官网已如实披露，不要把它描述成已签名或已公证。
 
 ---
 

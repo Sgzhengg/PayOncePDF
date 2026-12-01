@@ -1,7 +1,7 @@
 {
   "name": "payoncepdf",
   "private": true,
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "PayOnce PDF - a local PDF toolbox. No subscription, no account, no upload.",
   "type": "module",
   "scripts": {

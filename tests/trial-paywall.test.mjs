@@ -33,3 +33,14 @@ test('缴费地址真实可达，不伪造 Gumroad 无效直链', () => {
   assert.ok(!PAYMENT_URL.includes('gumroad.com/l/'));
   assert.match(PAYMENT_URL, /payoncepdf\.com\/pricing$/);
 });
+
+// ── 1.0.3：卸载重装不能重新领 7 天（Rust 侧纯逻辑单测之外，再锁源码契约）──
+import fs from 'node:fs';
+const licenseRs = fs.readFileSync(new URL('../src-tauri/src/license.rs', import.meta.url), 'utf8');
+
+test('试用凭据跨卸载持久化 + 服务端锚点下界', () => {
+  assert.match(licenseRs, /fn durable_dir\(\) -> Option<PathBuf>/);
+  assert.match(licenseRs, /fn sync_trial_anchor\(server_first_seen_ms: i64\) -> bool/);
+  assert.match(licenseRs, /fn anchor_is_plausible/);
+  assert.match(licenseRs, /earliest_valid_record_wins/);
+});

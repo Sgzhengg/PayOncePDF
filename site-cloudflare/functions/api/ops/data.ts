@@ -117,7 +117,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, request }) => {
   // 未关联订单的设备（试用中 / 未填订单号）：独立列表供运维排查。
   const { results: orphanDevices } = await env.OPS_DB
     .prepare(
-      "SELECT machine, substr(machine,1,16) || '…' AS machine_hint, platform, app_version, first_seen_at, last_seen_at FROM devices WHERE unbound_at IS NULL AND order_id IS NULL ORDER BY last_seen_at DESC LIMIT 50"
+      "SELECT machine, substr(machine,1,16) || '…' AS machine_hint, platform, app_version, first_seen_at, last_seen_at, unbound_at FROM devices WHERE order_id IS NULL OR unbound_at IS NOT NULL ORDER BY last_seen_at DESC LIMIT 50"
     )
     .all();
   const deviceStats = await env.OPS_DB

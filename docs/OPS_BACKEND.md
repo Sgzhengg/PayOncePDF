@@ -93,3 +93,18 @@ node scripts/verify-cloudflare-site.mjs https://payoncepdf.com
 隐私口径：上报只含指纹哈希 / 平台 / 版本 / 订单号，无文件内容与使用行为；
 `privacy.html`（第 2、3 节）、`help.html` FAQ、`CONTRACT.md` §3/§11.4、`README.md`
 已同步把「三类请求」改为「四类请求」。
+
+## 七、1.0.3 修复（2026-12-01）：三条链路同时打通
+
+用户实测反馈：① v1.0.1 试用过期后卸载装 1.0.2 又可用；② 运维后台看不到本机机器码；③ 自检全绿却没覆盖这两条。逐条定位与修复：
+
+| 现象 | 根因 | 修复 |
+| --- | --- | --- |
+| 卸载重装重新领 7 天 | Tauri NSIS 卸载器删除 `%APPDATA%/app.payoncepdf.desktop`，`trial.json` 与防重标记 `trial.started` 同目录一起被删（实测本机两份文件时间戳都是重装后新建） | `license.rs` 新增与 identifier 无关的持久目录（`%LOCALAPPDATA%/PayOncePDF`、mac `~/Library/Application Support/PayOncePDF`、Linux `$XDG_DATA_HOME/payoncepdf`），三处凭据取 **最早** 有效起点；升级时迁移旧记录；`checkin` 返回 `firstSeenAt` / `serverNow`，客户端写服务端锚点，本地全删也能被再次压住 |
+| 后台看不到机器码 | `tauri.conf.json` 的 CSP `connect-src` 只有 `'self'` 与 `ipc:`，前端 `fetch https://payoncepdf.com/api/device/checkin` 被 WebView 静默拦截（leveldb 里连 24h 节流时间戳都没写）；D1 `devices` 只有一条 1.0.1 的已解绑历史记录 | CSP 放行 `https://payoncepdf.com` 与 `https://dl.payoncepdf.com`；后台「已报到设备」表改为默认展开、纳入已解绑记录、新增「绑定订单」；应用内「设置 → 网络活动」显示并复制机器码，提供报到开关 |
+| 订单「设备」列永远为空 | 后台「签发」交付的是订单号即卡密 `P` + 12hex，客户端 `validate_key_format` 只收 `PAYONCE-XXXX-XXXX-XXXX`，客户拿订单号根本激活不了，也永远无法绑定 | 客户端同时接受两种卡密形态；`orderShapedCode()` 把订单号随 checkin 上报，`/api/device/checkin` 自动绑定；新增 `POST /api/ops/device-bind` 供运维按客户口报的机器码手动关联 |
+| 自检覆盖不到 | F21 只测引擎与本地契约 | 新增 `env.trial_durable_credential` / `env.checkin_csp_origin` / `env.machine_fingerprint` 三项运行时检查，报告 `env.machine` 输出本机机器码；真机清单补「卸载重装验证试用不续期」 |
+
+`POST /api/device/checkin` 的三条分支（首次 / 改绑 / 心跳）现在都返回 `serverNow` 与 `firstSeenAt`；客户端 `sync_trial_anchor` 把首见时间写进持久目录，未来时间 / 远古脏数据一律拒绝。线上已实测：checkin 返回首见时间 → 运维手动绑定 → `/api/ops/data` 订单设备列出现该机器码（探针数据已清理）；未鉴权的 `/api/ops/device-bind` 返回 401。
+
+诚实边界：**这次已经发生的重装绕过无法追溯撤销**（本机 1.0.2 试用起点已重新生成，服务端此前没有该设备的首见记录）；1.0.3 起每次联网报到都会重新锚定，之后卸载重装不再续期。关闭报到开关后只剩本地持久凭据，服务端锚点不再更新。

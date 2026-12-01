@@ -147,11 +147,11 @@ test('下载页 SHA-256 校验器：哈希与交付文档一致，脚本纯本�
     assert.match(s, /id="pkg-file"/);
     assert.match(s, /src="\/verify-sha256\.js"/);
     assert.ok(
-      s.includes('https://dl.payoncepdf.com/v1.0.2/PayOnce-PDF-Setup-1.0.2.exe'),
+      s.includes('https://dl.payoncepdf.com/v1.0.3/PayOnce-PDF-Setup-1.0.3.exe'),
       `${p} 必须指向真实安装包直链（R2 自定义域）`
     );
     assert.ok(
-      s.includes('https://dl.payoncepdf.com/v1.0.2/SHA256SUMS.txt'),
+      s.includes('https://dl.payoncepdf.com/v1.0.3/SHA256SUMS.txt'),
       `${p} 必须提供官方校验清单`
     );
     assert.match(s, /未做代码签名|not code-signed|not code-signed yet/,
@@ -159,7 +159,7 @@ test('下载页 SHA-256 校验器：哈希与交付文档一致，脚本纯本�
     // 直链之外不得出现其它安装包域名，防止有人塞进未核验的镜像
     const exeLinks = [...s.matchAll(/https?:\/\/[^\s"']*\.exe/g)].map((m) => m[0]);
     assert.deepEqual([...new Set(exeLinks)],
-      ['https://dl.payoncepdf.com/v1.0.2/PayOnce-PDF-Setup-1.0.2.exe'],
+      ['https://dl.payoncepdf.com/v1.0.3/PayOnce-PDF-Setup-1.0.3.exe'],
       `${p} 只允许一个经核验的安装包直链`);
   }
   const js = read('site-cloudflare/verify-sha256.js');
@@ -195,7 +195,7 @@ test('首页试用 CTA 指向下载页，下载页试用入口是真实直链（
   for (const p of ['download.html', 'en/download.html']) {
     const s = read(`site-cloudflare/${p}`);
     assert.ok(
-      s.includes('class="btn primary" href="https://dl.payoncepdf.com/v1.0.2/PayOnce-PDF-Setup-1.0.2.exe"'),
+      s.includes('class="btn primary" href="https://dl.payoncepdf.com/v1.0.3/PayOnce-PDF-Setup-1.0.3.exe"'),
       `${p} 的主 CTA 必须是真实下载直链`
     );
     assert.match(
@@ -327,4 +327,21 @@ test('线上验收覆盖 /mac 与 /en/mac，且能识破首页兜底的假 200',
   assert.match(src, /'\/en\/mac'/, 'HTTP 验收须请求 /en/mac');
   assert.match(src, /疑似首页兜底/, 'Pages 对未知路径返回首页 200，必须校验正文标识');
   assert.match(src, /线上 sitemap 收录 Mac 版下载页/, '线上 sitemap 必须复查 Mac URL');
+});
+
+// ── 1.0.3：全站隐私口径统一为「四类请求」，并披露报到开关 ──────────────────
+test('全站不再残留「三类请求」旧口径，中英隐私页均为四类', () => {
+  for (const p of PAGES) {
+    const s = read(`site-cloudflare/${p}`);
+    assert.doesNotMatch(s, /三类可枚举|only three enumerable|There are only three enumerable/i,
+      `${p} 仍是旧的三类请求口径`);
+  }
+  assert.match(read('site-cloudflare/privacy.html'), /运行时只有四类可枚举的网络请求/);
+  assert.match(read('site-cloudflare/en/privacy.html'), /Only four enumerable network requests at runtime/);
+});
+
+test('设备报到开关与本机机器码查看入口在中英隐私页披露', () => {
+  assert.match(read('site-cloudflare/privacy.html'), /设置 → 网络活动/);
+  assert.match(read('site-cloudflare/en/privacy.html'), /Settings &gt; Network activity/);
+  assert.match(read('site-cloudflare/privacy.html'), /关闭报到/);
 });

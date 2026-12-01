@@ -422,6 +422,13 @@ pub struct ActivateRequest {
     pub key: String,
 }
 
+/// 设备报到返回的服务端首见时间（毫秒 epoch），用于锁定试用起点。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrialAnchorRequest {
+    pub first_seen_at: i64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SetLoggingRequest {

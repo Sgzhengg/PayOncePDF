@@ -7,14 +7,24 @@
  *   - 只上报 机器指纹 / 平台 / 版本 / 订单号，绝无文件内容与使用行为；
  *   - 用户已保存的激活码形如订单号（P+12hex）时随上报绑定订单；
  *   - 失败静默吞掉：报到失败不影响任何功能，下次启动再试。
+ *
+ * 1.0.3 修复：
+ *   ① WebView 的 CSP connect-src 原先不含官网 origin，fetch 被静默拦截，
+ *      后台因此永远看不到机器码（`tauri.conf.json` 已放行 payoncepdf.com）；
+ *   ② 服务端返回 `firstSeenAt` 后交给 Rust 写持久试用锚点，卸载重装 /
+ *      改系统时间都无法重置 7 天试用；
+ *   ③ 用户可在「设置 → 网络活动」关闭报到，关闭后不再发起该请求。
  */
 
 // 与 PAYMENT_URL 同源：官网即 API 宿主（Cloudflare Pages）。
 const CHECKIN_URL = "https://payoncepdf.com/api/device/checkin";
 
 const LAST_CHECKIN_KEY = "payoncepdf.deviceLastCheckinAt";
+const REPORTING_ENABLED_KEY = "payoncepdf.deviceReportingEnabled";
 // 24h 节流：与 silentCheckUpdate 的 SILENT_CHECK_INTERVAL_MS 保持一致。
 const CHECKIN_INTERVAL_MS = 24 * 60 * 60 * 1000;
+// 与 Rust `license.rs::ANCHOR_MIN_MS` 一致：2020-01-01 UTC。
+export const ANCHOR_MIN_MS = 1_577_836_800_000;
 
 /** 订单号形态的激活码（P + 12 位 hex，运维后台签发交付的「订单即卡密」）。 */
 export function orderShapedCode(code: string | undefined | null): string | null {
@@ -31,22 +41,55 @@ export function shouldCheckinNow(
   return !(lastCheckinAt && now - lastCheckinAt < intervalMs);
 }
 
-function readLastCheckin(): number | undefined {
+/** 服务端首见时间是否值得写入持久锚点（拒绝未来时间 / 远古脏数据）。 */
+export function shouldSyncAnchor(firstSeenAt: unknown, now: number): boolean {
+  return (
+    typeof firstSeenAt === "number" &&
+    Number.isFinite(firstSeenAt) &&
+    firstSeenAt >= ANCHOR_MIN_MS &&
+    firstSeenAt <= now + 24 * 60 * 60 * 1000
+  );
+}
+
+function readStorage(key: string): string | null {
   try {
-    const raw = localStorage.getItem(LAST_CHECKIN_KEY);
-    if (raw) return Number(raw) || undefined;
+    return localStorage.getItem(key);
   } catch {
-    // 隐私模式 / 禁用存储：退回「未报到过」，最多多发一次，无害
+    return null;
   }
+}
+
+function writeStorage(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // 隐私模式 / 禁用存储：忽略
+  }
+}
+
+function readLastCheckin(): number | undefined {
+  const raw = readStorage(LAST_CHECKIN_KEY);
+  if (raw) return Number(raw) || undefined;
   return undefined;
 }
 
-function rememberCheckin(now: number): void {
-  try {
-    localStorage.setItem(LAST_CHECKIN_KEY, String(now));
-  } catch {
-    // 忽略存储不可用
-  }
+/** 设备报到开关（默认开启）。关闭后运维后台看不到本机机器码，需自行提供。 */
+export function deviceReportingEnabled(): boolean {
+  return readStorage(REPORTING_ENABLED_KEY) !== "0";
+}
+
+export function setDeviceReporting(enabled: boolean): void {
+  writeStorage(REPORTING_ENABLED_KEY, enabled ? "1" : "0");
+}
+
+export interface CheckinResult {
+  reported: boolean;
+  bound?: boolean;
+  /** 本机机器码，供设置面板与自检报告之外的 UI 展示。 */
+  machine?: string;
+  /** 是否成功把服务端首见时间写入持久试用锚点。 */
+  syncedAnchor?: boolean;
+  disabled?: boolean;
 }
 
 /**
@@ -57,8 +100,9 @@ function rememberCheckin(now: number): void {
 export async function checkinDevice(
   platform: string,
   appVersion: string,
-): Promise<{ reported: boolean; bound?: boolean }> {
-  const { IS_TAURI, getMachineInfo } = await import("./backend");
+): Promise<CheckinResult> {
+  if (!deviceReportingEnabled()) return { reported: false, disabled: true };
+  const { IS_TAURI, getMachineInfo, syncTrialAnchor } = await import("./backend");
   if (!IS_TAURI) return { reported: false }; // 浏览器预览不联网
   if (!shouldCheckinNow(readLastCheckin(), Date.now())) return { reported: false };
 
@@ -86,12 +130,25 @@ export async function checkinDevice(
       }),
       signal: AbortSignal.timeout(10_000),
     });
-    rememberCheckin(Date.now()); // 无论服务端结果如何，本轮都算已报到（24h 后再试）
-    if (!res.ok) return { reported: true };
-    const data = (await res.json().catch(() => ({}))) as { bound?: boolean };
-    return { reported: true, bound: data.bound };
+    // 无论服务端结果如何，本轮都算已报到（24h 后再试），避免失败风暴。
+    writeStorage(LAST_CHECKIN_KEY, String(Date.now()));
+    if (!res.ok) return { reported: true, machine };
+    const data = (await res.json().catch(() => ({}))) as {
+      bound?: boolean;
+      firstSeenAt?: number;
+      serverNow?: number;
+    };
+    let syncedAnchor = false;
+    if (shouldSyncAnchor(data.firstSeenAt, Date.now())) {
+      try {
+        syncedAnchor = await syncTrialAnchor(data.firstSeenAt as number);
+      } catch {
+        // 锚点写入失败不影响报到本身；下次启动会再试。
+      }
+    }
+    return { reported: true, bound: data.bound, machine, syncedAnchor };
   } catch {
-    // 网络失败：不写节流时间戳，下次启动尽快重试
-    return { reported: false };
+    // 网络失败 / CSP 拦截：不写节流时间戳，下次启动尽快重试。
+    return { reported: false, machine };
   }
 }

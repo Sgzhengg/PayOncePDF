@@ -319,7 +319,7 @@
             var unbind = '<button class="mini" data-unbind="' + esc(d.kind === 'license' ? d.id : d.machine) + '" data-kind="' + d.kind + '" data-order="' + esc(o.id) + '">解绑</button>';
             return '<div class="devrow">' + pill + ' ' + m + meta + ' ' + unbind + '</div>';
           }).join('')
-        : '<span class="msg">暂无设备上报</span>';
+        : '<span class="msg">暂无绑定设备 · 已报到但未关联的设备见下方「已报到设备」表</span>';
       // 操作列（Grabber 同构）：paid → 签发/重置设备/退款；否则 → 标记已付；非正式 → 删除
       var actions = o.status === 'paid'
         ? '<button class="mini" data-act="issue" data-id="' + esc(o.id) + '">签发</button> ' +
@@ -383,7 +383,7 @@
     });
   }
 
-  // 设备报到统计 + 未关联订单设备表（试用 / 未填订单号的安装设备）
+  // 设备报到统计 + 已报到设备表（未关联订单 / 已解绑都列出，支持手动绑定）
   function renderOrphans(rows, dstats) {
     document.getElementById('dstats').innerHTML =
       statCard('已报到设备', dstats.total ?? 0) +
@@ -394,8 +394,25 @@
     tb.innerHTML = (rows || []).map(function(d){
       return '<tr><td class="mono" title="' + esc(d.machine) + '">' + esc(d.machine_hint) + '</td>' +
         '<td>' + esc(d.platform || '—') + '</td><td>' + esc(d.app_version || '—') + '</td>' +
-        '<td>' + fmtDate(d.first_seen_at) + '</td><td>' + fmtDate(d.last_seen_at) + '</td></tr>';
-    }).join('') || '<tr><td colspan="5" class="msg">暂无 —— 设备在应用内填了订单号后就会出现在对应订单的「设备」列</td></tr>';
+        '<td>' + fmtDate(d.first_seen_at) + '</td><td>' + fmtDate(d.last_seen_at) + '</td>' +
+        '<td>' + (d.unbound_at ? '<span class="pill refunded">已解绑</span> ' : '') +
+        '<button class="mini" data-bind-machine="' + esc(d.machine) + '">绑定订单</button></td></tr>';
+    }).join('') || '<tr><td colspan="6" class="msg">暂无 —— 客户端 1.0.3 起会正常报到；本机机器码也可在「设置 → 网络活动」查看</td></tr>';
+
+    // 客户口头报来机器码时，运维可手动把已报到设备关联到订单。
+    tb.querySelectorAll('button[data-bind-machine]').forEach(function(b){
+      b.onclick = function(){
+        var orderId = (prompt('把该设备绑定到哪张订单？输入订单号（P + 12 位十六进制）', '') || '').trim().toUpperCase();
+        if (!orderId) return;
+        fetch('/api/ops/device-bind', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ machine: b.getAttribute('data-bind-machine'), orderId: orderId }),
+        }).then(function(r){ return r.json(); }).then(function(d){
+          toast(d.ok ? '设备已绑定到订单' : '失败：' + (d.error || '未知错误'));
+          if (d.ok) loadOpsData();
+        }).catch(function(){ toast('网络错误'); });
+      };
+    });
   }
 
   var EV_KINDS = {
@@ -409,6 +426,7 @@
     ops_order_delete: '删除订单',
     ops_license_toggle: '激活码吊销/恢复',
     ops_device_unbind: '设备解绑',
+    ops_device_bind: '设备手动绑定',
     device_bind: '设备报到/绑定',
     incident_open: '事件开启',
     incident_close: '事件关闭',

@@ -66,6 +66,7 @@
 | `cancel_job` | `{ jobId }` → `null` | §16 取消 |
 | `get_license_state` | `{}` → `LicenseState` | F8 |
 | `activate_license` | `{ key }` → `LicenseState` | F8 |
+| `sync_trial_anchor` | `{ firstSeenAt: i64 }` → `bool` | 设备报到返回的服务端首见时间写入持久试用锚点；时间不合理时返回 false，不写文件（1.0.3） |
 | `get_machine_info` | `{}` → `MachineInfo { fingerprint, code? }` | 设备机器码上报的数据源：只读本机指纹与已存激活码，**纯本地查询、不联网**；前端在启动时按 24h 节流静默 POST `/api/device/checkin`（隐私口径见 §11.4，四类请求） |
 | `set_logging` | `{ enabled }` → `null` | §6.3 |
 | `open_output_folder` | `{ path }` → `null` | §16 打开输出文件夹 |

@@ -973,7 +973,20 @@ export default function App() {
         .catch(() => {});
       // 设备机器码报到（24h 节流静默上报，失败不影响任何功能）：
       // 运维后台凭机器码把设备与订单对应起来，用于处理退款 / 解绑 / 故障投诉。
-      void checkinDevice(appInfo.platform, appInfo.version).catch(() => {});
+      // 1.0.3：服务端首见时间写入持久锚点后刷新授权状态，卸载重装不再续期。
+      void checkinDevice(appInfo.platform, appInfo.version)
+        .then((r) => {
+          if (!r?.syncedAnchor) return;
+          getLicenseState()
+            .then((v) => {
+              setLicense(v);
+              if (shouldShowPaywall(v)) {
+                setDialog((cur) => (cur === null ? "paywall" : cur));
+              }
+            })
+            .catch(() => {});
+        })
+        .catch(() => {});
     }
   }, [appInfo]);
 

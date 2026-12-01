@@ -49,6 +49,7 @@ pub fn run() {
             commands::app::get_edition,
             commands::app::activate_license,
             commands::app::get_machine_info,
+            commands::app::sync_trial_anchor,
             commands::app::cancel_job,
             commands::app::set_logging,
             commands::app::open_output_folder,

@@ -104,3 +104,24 @@ test('报告字段缺失时复制文本不抛错', () => {
   assert.match(text, /（无）/);
   assert.match(text, /报告文件：未写出/);
 });
+
+// ── 1.0.3：自检必须覆盖「卸载重装试用」与「设备机器码报到」两条链路 ─────────
+import fs from 'node:fs';
+const rust = fs.readFileSync(new URL('../src-tauri/src/commands/selfcheck.rs', import.meta.url), 'utf8');
+
+test('自检新增三条商业化链路用例，并把机器码写进报告 env', () => {
+  for (const name of [
+    'env.trial_durable_credential',
+    'env.checkin_csp_origin',
+    'env.machine_fingerprint',
+  ]) {
+    assert.ok(rust.includes(name), `自检缺少用例 ${name}`);
+  }
+  assert.match(rust, /"machine": license::machine_fingerprint\(\)/);
+  assert.match(rust, /F8 试用防卸载重装/);
+  assert.match(rust, /设备机器码报到/);
+});
+
+test('真机清单如实列出卸载重装验证，不把模拟当成真机通过', () => {
+  assert.match(rust, /卸载后重新安装验证试用不续期/);
+});

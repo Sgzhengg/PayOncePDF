@@ -2239,3 +2239,49 @@ failed to find main binary, make sure you have a `package > default-run` in the 
 | 线上 `site:verify https://payoncepdf.com` | **全 PASS**：25 条路径、sitemap 收录 mac/en/mac、ops 401、health ok、CSP/HSTS HIT |
 | 线上内容抽查 | `/download` 命中 v1.0.2 直链 / 19.13 MiB / `data-hash=9d4a…`；首页命中 v1.0.2 版本提示 |
 | 端到端下载验签 | 从 `dl.payoncepdf.com` 完整下载 20,055,059 B 安装包，本机算得 SHA-256 `9d4a4fb6…a5683b9`，与官网 `data-hash` / `SHA256SUMS.txt` **完全一致（MATCH）** |
+
+## 55. 1.0.3 修复版：试用防重装 + 机器码报到 + 自检补链路（2026-12-01）
+
+### 用户实测反馈与根因
+
+| # | 反馈 | 定位证据 | 根因 |
+| --- | --- | --- | --- |
+| 1 | v1.0.1 试用已过期，卸载后装 1.0.2 又能用 | 本机 `%APPDATA%/app.payoncepdf.desktop/` 的 `trial.json` 与 `trial.started` 时间戳均为重装后新建 | NSIS 卸载器删除整个 app_data_dir，防重标记与记录同目录一起消失，重装判定 `Fresh` |
+| 2 | 运维后台看不到本机机器码 | D1 `devices` 仅一条 1.0.1 的已解绑历史记录；WebView leveldb 里没有 `deviceLastCheckinAt` | CSP `connect-src 'self' ipc: ...` 不含 `https://payoncepdf.com`，前端 fetch 被静默拦截；后台只列已绑定且未解绑设备，未关联表默认折叠 |
+| 3 | 自检全绿却覆盖不到 | 用户列出的覆盖项止于引擎 / 本地契约 | F21 没有「卸载重装」「CSP 报到」两类用例；应用内「网络活动」还写着「除首次激活外不发请求」的旧口径 |
+
+附带发现：后台「签发」交付的 `P` + 12hex 订单号即卡密，与客户端只接受 `PAYONCE-XXXX-XXXX-XXXX` 的格式校验冲突 —— 客户拿订单号根本激活不了，设备也永远无法自动绑定订单。
+
+### 修复内容
+
+- **试用凭据跨卸载**：`license.rs` 新增 `durable_dir()`（Windows `%LOCALAPPDATA%/PayOncePDF`、mac `~/Library/Application Support/PayOncePDF`、Linux `$XDG_DATA_HOME/payoncepdf`），`resolve_trial()` 合并主目录 / 持久目录 / 服务端锚点三处，取 **最早且摘要有效** 的起点；升级时迁移旧记录，绝不覆盖已有文件。新增 `sync_trial_anchor`（拒绝未来时间与远古脏数据）与 Tauri 命令 `sync_trial_anchor`。
+- **服务端锚点**：`functions/api/device/checkin.ts` 三条分支都返回 `serverNow` / `firstSeenAt`；`src/lib/device.ts` 报到成功后写锚点，`App.tsx` 刷新授权状态。即使持久目录被删，下次联网仍会被服务端首见时间压住。
+- **CSP 放行**：`tauri.conf.json` 的 `connect-src` 增加 `https://payoncepdf.com` 与 `https://dl.payoncepdf.com`。
+- **卡密格式统一**：`validate_key_format` 同时接受 `PAYONCE-XXXX-XXXX-XXXX` 与 `P` + 12hex 订单号；`orderShapedCode` 随 checkin 上报订单号，`/api/device/checkin` 自动绑定。
+- **后台可见性**：`ops.html` 已报到设备表默认展开，`data.ts` 纳入已解绑设备，新增 `POST /api/ops/device-bind`（Basic Auth、订单存在才绑定、写审计）；订单「设备」列空时给出引导文案。
+- **应用内可见 / 可控**：`NetworkPanel` 如实披露四类请求，展示并复制本机机器码，提供「设备报到」开关（默认开）。
+- **自检覆盖**：`env.trial_durable_credential`、`env.checkin_csp_origin`、`env.machine_fingerprint` 三项；报告 `env.machine` 输出完整机器码；`NEEDS_REAL_DEVICE` 补「卸载重装验证试用不续期」。
+- **隐私口径**：全站 14 页（含中英隐私政策、帮助页）从「三类请求」统一为「四类请求」并披露报到开关；`NetworkPanel` 旧口径一并修正。
+
+### 回归与线上验证
+
+| 项 | 结果 |
+| --- | --- |
+| `cargo test --lib` | **123/123**（新增 7 条：跨卸载 / 最早记录 / 服务端锚点 / 标记失效 / 全新机器 / 锚点合理性 / 订单号卡密） |
+| `npm run typecheck` / `npm run build` | 通过 |
+| `npm test` | **112/112**（新增 13 条契约：CSP、锚点、开关、checkin 返回、卡密格式、持久凭据、后台可见性、自检覆盖、隐私四类口径） |
+| `node scripts/verify-cloudflare-site.mjs`（本地） | **15/15 PASS**（14 页标签 / OG / SEO / 直链哈希一致） |
+| 线上 `/api/device/checkin` | `{"ok":true,"bound":false,"serverNow":…,"firstSeenAt":…}` |
+| 线上绑定闭环 | checkin → `/api/ops/device-bind`（鉴权后 `ok:true`）→ `/api/ops/data` 订单设备列出现该机器码；未鉴权 401；探针数据已清理 |
+| 线上隐私口径 | `/privacy` 命中四类请求、`/en/privacy` 命中 `Only four enumerable...`；全站无「三类 / only three」残留 |
+| 发行包 | `PayOnce-PDF-Setup-1.0.3.exe`，**20,079,521 B / 19.15 MiB**，SHA-256 `6cf65339427c43b32f085d1769e295106e3d2eee5fe2259810720982b6e55ba1` |
+| R2 / 官网 | `v1.0.3/` 下 exe / SHA256SUMS.txt / .sig 上线；中英下载页直链、体积、哈希、四卡更新说明与首页版本提示同步；`v1.0.2/` 保留可回滚 |
+| 端到端下载验签 | 从 `dl.payoncepdf.com` 完整下载 20,079,521 B，算得 SHA-256 `6cf65339…e55ba1`，与官网 `data-hash` / `SHA256SUMS.txt` **完全一致（MATCH）** |
+| 构建产物字节级核对 | `payoncepdf.exe` 命中 `connect-src`、`https://payoncepdf.com`、`PayOncePDF`、`trial.anchor.json`，确认三项修复确实打进安装包 |
+| 自检新增项 | 待 1.0.3 真机运行确认（持久凭据模拟、CSP 运行时断言与机器码输出已由源码 / 单测覆盖） |
+
+### 诚实边界
+
+- **这次已经发生的「卸载重装绕过」无法追溯撤销**：1.0.2 重装时本机试用起点已重新生成，服务端此前也没有该设备的首见记录。1.0.3 起每次联网报到都会重新锚定，此后卸载重装不再续期。
+- 关闭「设备报到」后只剩本地持久凭据，服务端锚点不再更新；本地文件被人为删除且始终离线时，本地应用无法绝对防绕过（真机清单第 2 项要求人工验证）。
+- EV/Authenticode 签名、应用内自更新端点、Apple 账号与 MAS 提审仍未完成，与 §54 相同，未伪装成已完成。

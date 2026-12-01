@@ -53,12 +53,12 @@
     <h1>Try it first, then decide</h1>
     <p>Keep PDF work on your machine — no upload, no subscription, no format conversion. Full features for 7 days, no automatic charge.</p>
     <div class="btns" style="justify-content:center;margin-top:24px">
-      <a class="btn primary" href="https://dl.payoncepdf.com/v1.0.2/PayOnce-PDF-Setup-1.0.2.exe" rel="noopener">Download Windows installer · 19.13 MiB →</a>
+      <a class="btn primary" href="https://dl.payoncepdf.com/v1.0.3/PayOnce-PDF-Setup-1.0.3.exe" rel="noopener">Download Windows installer · 19.15 MiB →</a>
       <a class="btn ghost" href="/en/mac.html">Download for Mac →</a>
       <a class="btn ghost" href="/en/pricing.html">See one-time price</a>
     </div>
     <p style="font-size:12px;color:#6b7488;margin:14px 0 0;line-height:1.9">Windows 10/11 (x64) &middot; installing starts the full 7-day trial automatically &mdash; no account, card or key.<br>
-      This build is <b style="color:var(--txt)">not code-signed yet</b>, so Windows may warn about an unknown publisher: choose &ldquo;More info &rarr; Run anyway&rdquo;. Afterwards verify the SHA-256 with the <a href="#pkg-sha256" style="color:var(--pri)">in-page checker</a>, or fetch the <a href="https://dl.payoncepdf.com/v1.0.2/SHA256SUMS.txt" style="color:var(--pri)">official checksum list</a>. The Mac edition ships through two channels, a Gumroad .dmg and the Mac App Store; signing and App Store review are in progress. See the <a href="/en/mac.html" style="color:var(--pri)">Mac download page</a>.</p>
+      This build is <b style="color:var(--txt)">not code-signed yet</b>, so Windows may warn about an unknown publisher: choose &ldquo;More info &rarr; Run anyway&rdquo;. Afterwards verify the SHA-256 with the <a href="#pkg-sha256" style="color:var(--pri)">in-page checker</a>, or fetch the <a href="https://dl.payoncepdf.com/v1.0.3/SHA256SUMS.txt" style="color:var(--pri)">official checksum list</a>. The Mac edition ships through two channels, a Gumroad .dmg and the Mac App Store; signing and App Store review are in progress. See the <a href="/en/mac.html" style="color:var(--pri)">Mac download page</a>.</p>
     <button type="button" class="btn ghost" data-getbuild-open data-widget="get-build">Trouble downloading? Get it by email →</button>
     <div class="getbuild" id="get-build" data-email="hello@payoncepdf.com" data-mail="To: hello@payoncepdf.com\nSubject: Problem downloading the PayOnce PDF installer\n\nHi, I ran into a problem downloading the PayOnce PDF installer.\nPlatform: Windows 10 / 11 (keep one)\nSymptom: download interrupted / blocked by antivirus / will not open (keep one)\nAlso notify me when the Mac edition (.dmg / Mac App Store) ships:">
       <div class="getbuild-panel" hidden>
@@ -78,15 +78,15 @@
 <section id="whats-new">
   <div class="wrap">
     <div class="sec-head">
-      <span class="eyebrow">v1.0.2 · released 2026-12-01</span>
+      <span class="eyebrow">v1.0.3 · released 2026-12-01</span>
       <h2>What's new in this build</h2>
-      <p>These changes are actually in the installer after this round of deep optimisation — not a roadmap.</p>
+      <p>Three issues that only showed up after release, fixed and shipped in the installer — not a roadmap.</p>
     </div>
     <div class="bento">
-      <div class="card big"><div class="ic">改</div><h3>Edit text directly on scans</h3><p>Scanned PDFs with no text layer are editable too: select a region, OCR locally, overwrite in place. Simplified Chinese works, no Word round-trip, nothing else on the page is touched.</p><span class="tag">F10 · new</span></div>
-      <div class="card big"><div class="ic">宽</div><h3>Edits stay on the line</h3><p>When replacement text is wider than the original, the font size auto-shrinks to hold the original line width, and you are warned before it could cover the content to the right.</p><span class="tag">Inline fit</span></div>
-      <div class="card big"><div class="ic">快</div><h3>Measured performance, reproducible</h3><p>Open 100 pages in 0.8ms, replace across all pages in 79ms, a single in-place edit in 8ms. The benchmark binary ships in the repository so you can reproduce it.</p><span class="tag">perf_bench</span></div>
-      <div class="card big"><div class="ic">细</div><h3>UI polish and Mac channels</h3><p>Collapsible parameter groups with remembered state, a file-list context menu, recent files; the client now recognises direct / store editions and the Mac dual-channel skeleton is in place.</p><span class="tag">UI / macOS</span></div>
+      <div class="card big"><div class="ic">7</div><h3>Reinstalling no longer resets the trial</h3><p>Trial credentials now live outside the folder the uninstaller removes, anchored to the first time our server saw this device. Uninstalling, overwriting or changing the system clock cannot restart the 7 days.</p><span class="tag">F8 · fix</span></div>
+      <div class="card big"><div class="ic">#</div><h3>Your machine code now reaches the ops dashboard</h3><p>A WebView network policy was silently blocking the startup check-in. Settings &gt; Network activity now shows and copies the machine code, and lets you switch check-in off.</p><span class="tag">Check-in · fix</span></div>
+      <div class="card big"><div class="ic">P</div><h3>Order IDs work as activation codes</h3><p>The P + 12 hex codes issued by the dashboard now activate in the app and bind the device automatically; the dashboard lists reported devices by default and supports manual binding.</p><span class="tag">Activation / ops</span></div>
+      <div class="card big"><div class="ic">✓</div><h3>Self-test covers all three links</h3><p>New checks for durable trial credentials, CSP check-in access and the machine fingerprint; the report prints your machine code. A real uninstall-reinstall run stays on the manual checklist.</p><span class="tag">F21 · self-test</span></div>
     </div>
   </div>
 </section>
@@ -95,7 +95,7 @@
   <div class="wrap">
     <div class="sec-head"><h2>Get started in three steps</h2><p>Installing starts a 7-day trial automatically — no account, no card. Decide about the buyout at expiry.</p></div>
     <div class="steps">
-      <div class="step-card"><div class="num">1</div><h3>Get the installer</h3><p>Click "Download Windows installer" above to get the installer directly (19.13 MiB). The current build is not code-signed, so Windows may warn about an unknown publisher — choose "More info → Run anyway". Installing it starts the full 7-day trial automatically — no sign-up, card or activation key needed.</p></div>
+      <div class="step-card"><div class="num">1</div><h3>Get the installer</h3><p>Click "Download Windows installer" above to get the installer directly (19.15 MiB). The current build is not code-signed, so Windows may warn about an unknown publisher — choose "More info → Run anyway". Installing it starts the full 7-day trial automatically — no sign-up, card or activation key needed.</p></div>
       <div class="step-card"><div class="num">2</div><h3>Download and install</h3><p>The Windows 10/11 installer is available now. The macOS 11+ Universal build (Apple Silicon and Intel) is in signing and review for the Gumroad .dmg and Mac App Store channels. The local engine ships with the app — no cloud dependency. Updates are signature-verified, with the previous version kept if verification fails.</p></div>
       <div class="step-card"><div class="num">3</div><h3>Decide at expiry</h3><p>All 16 tools are fully unlocked during the trial — no feature gating, no daily caps, no file-size limits, and files stay on your machine. At expiry an in-app payment window appears: click to pay, <a href="/en/pricing.html" style="color:var(--pri);border-bottom:1px dashed rgba(94,234,212,.5)">buy once</a>, enter the key and use it forever. Buyers who already activated switch to the lifetime buyout automatically, with no window. No file is deleted or modified.</p></div>
     </div>
@@ -124,10 +124,10 @@
   <div class="wrap">
     <div class="sec-head"><h2>Installer checksum (SHA-256)</h2><p>Verify the hash before installing to confirm the file is intact and untampered.</p></div>
     <div class="doc">
-      <p><b>Current status:</b> the Windows installer is downloadable from <code>dl.payoncepdf.com/v1.0.2/</code>, but it is <b>still not code-signed</b> &mdash; Windows will warn about an unknown publisher on first run, which is expected. A <code>SHA256SUMS.txt</code> is published alongside it for file-by-file comparison. There is no release Mac build yet, so no hash for it; channel status is on the <a href="/en/mac.html" style="color:var(--pri)">Mac download page</a>.</p>
+      <p><b>Current status:</b> the Windows installer is downloadable from <code>dl.payoncepdf.com/v1.0.3/</code>, but it is <b>still not code-signed</b> &mdash; Windows will warn about an unknown publisher on first run, which is expected. A <code>SHA256SUMS.txt</code> is published alongside it for file-by-file comparison. There is no release Mac build yet, so no hash for it; channel status is on the <a href="/en/mac.html" style="color:var(--pri)">Mac download page</a>.</p>
       <div class="qa">
-        <h3>PayOnce-PDF-Setup-1.0.2.exe · Windows 10/11 (x64)</h3>
-        <p>Version 1.0.0 · 20,055,059 B / 19.13 MiB · SHA-256: <code id="pkg-sha256" data-hash="9d4a4fb6f0b12a507b2d02fb3d0c487ba1bd5fd2c3445c0749bf63c51a5683b9">9d4a4fb6f0b12a507b2d02fb3d0c487ba1bd5fd2c3445c0749bf63c51a5683b9</code></p>
+        <h3>PayOnce-PDF-Setup-1.0.3.exe · Windows 10/11 (x64)</h3>
+        <p>Version 1.0.3 · 20,079,521 B / 19.15 MiB · SHA-256: <code id="pkg-sha256" data-hash="6cf65339427c43b32f085d1769e295106e3d2eee5fe2259810720982b6e55ba1">6cf65339427c43b32f085d1769e295106e3d2eee5fe2259810720982b6e55ba1</code></p>
       </div>
       <div class="qa">
         <h3>Verify locally (the file is never uploaded)</h3>
@@ -137,7 +137,7 @@
       </div>
       <div class="qa">
         <h3>Or verify from the command line</h3>
-        <p>Windows: <code>certutil -hashfile PayOnce-PDF-Setup-1.0.2.exe SHA256</code>; macOS / Linux: <code>shasum -a 256 &lt;file&gt;</code>.</p>
+        <p>Windows: <code>certutil -hashfile PayOnce-PDF-Setup-1.0.3.exe SHA256</code>; macOS / Linux: <code>shasum -a 256 &lt;file&gt;</code>.</p>
       </div>
     </div>
   </div>
@@ -160,7 +160,7 @@
     <h2>Ready to handle PDFs locally</h2>
     <p>Installing starts a 7-day trial; decide about the buyout at expiry.</p>
     <div class="btns">
-      <a class="btn primary" href="https://dl.payoncepdf.com/v1.0.2/PayOnce-PDF-Setup-1.0.2.exe" rel="noopener">Download Windows installer · 19.13 MiB</a>
+      <a class="btn primary" href="https://dl.payoncepdf.com/v1.0.3/PayOnce-PDF-Setup-1.0.3.exe" rel="noopener">Download Windows installer · 19.15 MiB</a>
       <a class="btn ghost" href="/en/pricing.html">See one-time price</a>
     </div>
     <p style="font-size:12px;color:#6b7488;margin:18px auto 0">Every install starts a 7-day trial with no automatic charge at expiry. The build is not code-signed yet, so Windows may warn about an unknown publisher. The Mac edition (Gumroad .dmg + Mac App Store) is in preparation; see the <a href="/en/mac.html" style="color:var(--pri)">Mac download page</a>.</p>
@@ -181,7 +181,7 @@
       <a href="mailto:hello@payoncepdf.com">hello@payoncepdf.com</a>
     </div>
     <div class="legal">
-      <p><b>Privacy:</b> this site has no accounts, forms or mailing-list signup and does not harvest email addresses; when you email us for a trial or a release reminder, we see your address in that email and use it only to reply and send that reminder &mdash; no ads, no selling. File contents and filenames are never uploaded. There are only three enumerable network requests at runtime: one-time activation, the update check you start, and OCR language packs you install. One-time activation sends the activation service a SHA-256 hash of your device fingerprint (irreversible, containing no file content or filenames) to verify the device allowance. See the <a href="/en/help.html">help page</a>.</p>
+      <p><b>Privacy:</b> this site has no accounts, forms or mailing-list signup and does not harvest email addresses; when you email us for a trial or a release reminder, we see your address in that email and use it only to reply and send that reminder &mdash; no ads, no selling. File contents and filenames are never uploaded. There are four enumerable network requests at runtime: a device check-in (silent at startup, at most once every 24 hours, and switchable off under Settings > Network activity), one-time activation, the update check you start, and OCR language packs you install. Check-in and activation send only a SHA-256 hash of your device fingerprint (irreversible, containing no file content or filenames). See the <a href="/en/help.html">help page</a>.</p>
       <p><b>Terms &amp; license:</b> one license covers up to 3 devices, 12 months of 1.x updates, 7-day no-questions refund. See the <a href="/en/help.html">help page</a>.</p>
       <p>© 2026 PayOnce PDF. Pricing and features per this site.</p>
     </div>

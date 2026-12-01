@@ -216,10 +216,10 @@
 | --- | --- |
 | 桶 | `payoncepdf-dl`（R2，与 `grabber-dl` / `recast-dl` 同账号） |
 | 公网域名 | `dl.payoncepdf.com`（R2 自定义域，CNAME → `public.r2.dev`，proxied） |
-| 当前版本目录 | `v1.0.2/`（2026-12-01 深度优化版；`v1.0.1/` 与 `v1.0.0/` 保留但已作废） |
-| 安装包 | `https://dl.payoncepdf.com/v1.0.2/PayOnce-PDF-Setup-1.0.2.exe`（20,055,059 B / 19.13 MiB，SHA-256 `9d4a4fb6…a5683b9`） |
-| 校验清单 | `https://dl.payoncepdf.com/v1.0.2/SHA256SUMS.txt` |
-| 更新签名 | `https://dl.payoncepdf.com/v1.0.2/PayOnce-PDF-Setup-1.0.2.exe.sig`（开发密钥，`version:1.0.2`；口令见 `docs/RENAME-MIGRATION.md`） |
+| 当前版本目录 | `v1.0.3/`（2026-12-01 深度优化版；`v1.0.1/` 与 `v1.0.0/` 保留但已作废） |
+| 安装包 | `https://dl.payoncepdf.com/v1.0.3/PayOnce-PDF-Setup-1.0.3.exe`（20,079,521 B / 19.15 MiB，SHA-256 `6cf65339…6e55ba1`） |
+| 校验清单 | `https://dl.payoncepdf.com/v1.0.3/SHA256SUMS.txt` |
+| 更新签名 | `https://dl.payoncepdf.com/v1.0.3/PayOnce-PDF-Setup-1.0.3.exe.sig`（开发密钥，`version:1.0.3`；口令见 `docs/RENAME-MIGRATION.md`） |
 | 备用 r2.dev | `https://pub-6c35caeaa9b549919cec09566806a467.r2.dev`（已启用，仅应急；r2.dev 有限流，不作正式入口） |
 
 发版流程（每次都要做，否则页面哈希与真实文件不一致）：
@@ -250,7 +250,7 @@
 | 1 | Gumroad 商品与结账链接 | 中英价格页按钮为占位（`aria-disabled`），客户端 `PAYMENT_URL` 指向价格页 | Grabber 用 `/buy/<plan>` 中间跳转 + `content/stage.json` 单一开关，开卖只需配 `GUMROAD_*_URL`；内测态禁止出现购买直链。可照搬，见 `docs/activation-service-plan.md` §5 | 创建商品、给出结账直链与 product_id、确认退款期限 |
 | 2 | 生产激活服务 `/api/activate` | 仅本地 mock；客户端默认地址为占位域名 | Grabber 的 Pages Functions + D1 已跑通：license key 校验（必须查 refunded / chargebacked / disputed）、Ping 回查销售真实性、Ed25519 签发、名额原子控制、CORS 预检。骨架方案与 11 条验收已写成设计稿 | 决定服务形态、创建 D1、保管生产 Ed25519 私钥、提供 `GUMROAD_ACCESS_TOKEN` |
 | 3 | 更新包签名与 update manifest | 开发 minisign 密钥，端点占位 | Grabber 同样用 minisign + `latest.json` + `SHA2-256SUMS`，生产密钥仍是其待办 | 生成并保管生产 minisign 密钥对、提供 update endpoint |
-| 4 | 真实下载直链 | **已完成（2026-12-01 已发 1.0.2）**：R2 桶 `payoncepdf-dl` + 自定义域 `dl.payoncepdf.com`，直链指向 `v1.0.2/PayOnce-PDF-Setup-1.0.2.exe`（19.13 MiB，附 `SHA256SUMS.txt` 与 `.sig`），中英下载页主按钮已接真实直链 | 无（后续发版走 `npm run release:check` / `npm run release:publish`） |
+| 4 | 真实下载直链 | **已完成（2026-12-01 已发 1.0.3）**：R2 桶 `payoncepdf-dl` + 自定义域 `dl.payoncepdf.com`，直链指向 `v1.0.3/PayOnce-PDF-Setup-1.0.3.exe`（19.15 MiB，附 `SHA256SUMS.txt` 与 `.sig`），中英下载页主按钮已接真实直链 | 无（后续发版走 `npm run release:check` / `npm run release:publish`） |
 | 5 | 代码签名 / 公证 | 报告标注「办理中」；**当前对外分发的包仍未签名**，官网已如实披露 SmartScreen 提示 | Grabber 也把 EV 证书列为 P0 待办，官网如实写「macOS 尚未完成 Apple 公证」；不伪装已签名 | EV/Authenticode 证书、Apple Developer ID 与公证账号 |
 | 6 | macOS 双架构产物 | 官网承诺双平台，实际无 macOS 包 | Grabber 有 arm64 / x64 双包但公证未完成，同样如实披露 | macOS 构建机或 CI runner、Apple 账号 |
 | 7 | 独立隐私政策 / 服务条款页 | **已完成**：中英 4 页上线，12 页 footer 全站链接 | Grabber 先例证明「运营主体全称」不是法务页硬阻塞；已按品牌名 + 邮箱 + Gumroad MoR 同口径上线，管辖条款沿用其 EULA 口径 | 仅当日后确定运营主体全称、注册地、数据留存期限时告诉我补进两页（不编造） |

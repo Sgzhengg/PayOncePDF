@@ -82,6 +82,7 @@ export const COMMANDS = {
   getEdition: "get_edition",
   activateLicense: "activate_license",
   getMachineInfo: "get_machine_info",
+  syncTrialAnchor: "sync_trial_anchor",
   setLogging: "set_logging",
   openOutputFolder: "open_output_folder",
 } as const;
@@ -374,6 +375,12 @@ export interface MachineInfo {
 export async function getMachineInfo(): Promise<MachineInfo | null> {
   if (!IS_TAURI) return null;
   return tauriInvoke<MachineInfo>(COMMANDS.getMachineInfo, {});
+}
+
+/** 1.0.3：把设备报到的服务端首见时间写进持久试用锚点（卸载重装不续期）。 */
+export async function syncTrialAnchor(firstSeenAt: number): Promise<boolean> {
+  if (!IS_TAURI) return false;
+  return tauriInvoke<boolean>(COMMANDS.syncTrialAnchor, { firstSeenAt });
 }
 
 export async function setLogging(enabled: boolean): Promise<void> {

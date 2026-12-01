@@ -3,7 +3,7 @@
 
 use crate::commands::{
     ActivateRequest, AppInfo, CancelRequest, EmptyPayload, LicenseState, MachineInfo,
-    OpenFolderRequest, SetLoggingRequest,
+    OpenFolderRequest, SetLoggingRequest, TrialAnchorRequest,
 };
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
@@ -57,6 +57,13 @@ pub fn activate_license(
 pub fn get_machine_info(payload: EmptyPayload, app: AppHandle) -> Result<MachineInfo, AppError> {
     let _ = payload;
     Ok(license::machine_info(&app))
+}
+
+/// 1.0.3：设备报到拿到服务端 `firstSeenAt` 后写持久试用锚点。
+/// 卸载重装 / 改系统时间都无法重置试用期；数值不合法时 Rust 侧直接拒绝。
+#[tauri::command]
+pub fn sync_trial_anchor(payload: TrialAnchorRequest) -> Result<bool, AppError> {
+    Ok(license::sync_trial_anchor(payload.first_seen_at))
 }
 
 /// 取消任务：置位对应 AtomicBool，任务在下一个检查点返回 E2003。

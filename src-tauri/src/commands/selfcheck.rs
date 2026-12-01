@@ -36,6 +36,7 @@ pub const NEEDS_REAL_DEVICE: &[&str] = &[
     "高 DPI / 多显示器 / 系统缩放下的画布框选坐标与布局",
     "真实鼠标拖选、连续改多处、改完仍可继续框选（F18/F19 交互链路）",
     "试用到期弹缴费窗口、输入真实激活码、断网激活（需改系统时间或真实订单）",
+    "卸载后重新安装验证试用不续期（自检只能模拟主目录被删，需真机走一遍卸载流程）",
     "系统通知、托盘 / 菜单栏、打印对话框、mailto 唤起邮件客户端",
     "断网抓包验证零上传、日志内容审计（需外部工具）",
     "扫描件 OCR 识别准确率、中文语言包实际效果（自检只验证引擎能跑通）",
@@ -289,6 +290,51 @@ pub fn run_self_check_blocking(app: &AppHandle) -> serde_json::Value {
             false,
             t0,
             verdict(ok, format!("公钥可用 · 来源={}", source)),
+        );
+    }
+    {
+        // 1.0.3 P0：卸载器会删掉 %APPDATA%/<identifier>，试用凭据必须另有持久副本。
+        let t0 = Instant::now();
+        let (ok, detail) = license::durable_trial_diagnostic();
+        record(
+            &mut cases,
+            "env.trial_durable_credential",
+            "环境依赖",
+            "F8 试用防卸载重装",
+            false,
+            t0,
+            verdict(ok, detail),
+        );
+    }
+    {
+        // 1.0.3 P0：WebView 的 connect-src 不含官网 origin 时，机器码上报会被
+        // CSP 静默拦截（1.0.1 / 1.0.2 后台始终看不到设备就是这个原因）。
+        let t0 = Instant::now();
+        let csp = serde_json::to_string(&app.config().app.security.csp).unwrap_or_default();
+        let allowed = csp.contains("https://payoncepdf.com");
+        record(
+            &mut cases,
+            "env.checkin_csp_origin",
+            "环境依赖",
+            "设备机器码报到",
+            false,
+            t0,
+            verdict(allowed, format!("connect-src 允许官网 origin={} · {}", allowed, short(&csp))),
+        );
+    }
+    {
+        // 自检报告里输出本机机器码，用户可直接与运维后台核对同一台设备。
+        let t0 = Instant::now();
+        let fp = license::machine_fingerprint();
+        let ok = fp.len() == 64 && fp.bytes().all(|b| b.is_ascii_hexdigit());
+        record(
+            &mut cases,
+            "env.machine_fingerprint",
+            "环境依赖",
+            "设备机器码报到",
+            false,
+            t0,
+            verdict(ok, format!("机器码={}", fp)),
         );
     }
     {
@@ -840,6 +886,7 @@ pub fn run_self_check_blocking(app: &AppHandle) -> serde_json::Value {
             "os": std::env::consts::OS,
             "arch": std::env::consts::ARCH,
             "app": ui_version,
+            "machine": license::machine_fingerprint(),
             "qpdf": path_of("qpdf"),
             "pdfium": path_of("pdfium"),
             "tesseract": path_of("tesseract"),

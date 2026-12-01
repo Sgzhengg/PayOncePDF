@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Privacy Policy · PayOnce PDF</title>
-<meta name="description" content="PayOnce PDF privacy policy: document contents and filenames are never uploaded; only one-time activation, a manual update check and manually installed OCR language packs use the network. Activation sends only a SHA-256 hash of the device fingerprint.">
+<meta name="description" content="PayOnce PDF privacy policy: document contents and filenames are never uploaded; only a switchable device check-in, one-time activation, a manual update check and manually installed OCR language packs use the network. Check-in and activation send only a SHA-256 hash of the device fingerprint.">
 <meta name="theme-color" content="#0b0f16">
 <link rel="stylesheet" href="/styles.css">
 <link rel="canonical" href="https://payoncepdf.com/en/privacy">
@@ -14,7 +14,7 @@
 <meta property="og:site_name" content="PayOnce PDF">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Privacy Policy · PayOnce PDF">
-<meta property="og:description" content="PayOnce PDF privacy policy: document contents and filenames are never uploaded; only one-time activation, a manual update check and manually installed OCR language packs use the network. Activation sends only a SHA-256 hash of the device fingerprint.">
+<meta property="og:description" content="PayOnce PDF privacy policy: document contents and filenames are never uploaded; only a switchable device check-in, one-time activation, a manual update check and manually installed OCR language packs use the network. Check-in and activation send only a SHA-256 hash of the device fingerprint.">
 <meta property="og:url" content="https://payoncepdf.com/en/privacy">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="zh_CN">
@@ -49,7 +49,7 @@
 <main>
 <div class="wrap">
   <div class="page-head">
-    <span class="eyebrow">Last updated: November 2026</span>
+    <span class="eyebrow">Last updated: December 1, 2026 (device check-in switch and in-app machine code)</span>
     <h1>Privacy Policy</h1>
     <p>PayOnce PDF runs on your computer. This policy covers one question only: what leaves your machine, and what never does.</p>
   </div>
@@ -63,19 +63,21 @@
 
       <h2>2. The minimum information that may be involved</h2>
       <ul>
+        <li><b>Device check-in (added 2026-11-30)</b>: at startup the app silently sends a <b>SHA-256 hash of a device fingerprint</b>, the OS platform, the app version and the order ID you entered in the app (if any), at most once every 24 hours. The hash is irreversible and contains no file content, filenames or document data. It lets support match your device to your order for refunds, re-binding and troubleshooting. Without an order ID the record is not linked to any order. You can view and copy the machine code, or switch check-in off, under Settings &gt; Network activity.</li>
         <li><b>One-time activation</b>: activation sends the activation service a <b>SHA-256 hash of a device fingerprint</b>. The hash is irreversible and contains no file content, filenames, document titles or any document data; it is used only to enforce the 3-device allowance. The licence file is verified offline on your machine, requires no account and does not keep a persistent connection.</li>
         <li><b>Purchase data</b>: once sales open, payment, invoicing and order handling are processed by our merchant of record, <b>Gumroad</b>; you give them your email and payment details. We see only the order ID and purchase email needed to issue a licence and provide support. Sales are not open yet &mdash; no payment has taken place on this site.</li>
         <li><b>Email you send us</b>: this site has no accounts, forms or mailing-list signup and does not harvest email addresses; when you email us for a trial, a release reminder or support, we see your address in that email and use it only to reply and send that reminder &mdash; <b>no ads, no selling</b>.</li>
         <li><b>In-app self-test report (optional)</b>: the JSON report produced by Run Self-Test is written to your local downloads folder and is never uploaded automatically. We only see its case results, timings and environment diagnostics if you send it to us yourself.</li>
       </ul>
 
-      <h2>3. Only three enumerable network requests at runtime</h2>
+      <h2>3. Only four enumerable network requests at runtime</h2>
       <ul>
+        <li>Device check-in (silent at startup, at most once every 24 hours; sends the fingerprint hash / platform / version / your order ID; switchable off in Settings);</li>
         <li>One-time activation (started by you; sends the SHA-256 device fingerprint hash);</li>
         <li>An update check you start (fetches version and signature metadata only);</li>
         <li>OCR language packs you choose to install (downloads language data files only).</li>
       </ul>
-      <p>There is no telemetry, analytics, automatic crash upload or background heartbeat. Every PDF feature works offline; you can verify this yourself with a packet capture or firewall.</p>
+      <p>There is no telemetry, analytics, automatic crash upload or background heartbeat (check-in is a minimal, once-daily identifier disclosure at startup, not behavioural telemetry). Every PDF feature works offline; you can verify this yourself with a packet capture or firewall.</p>
 
       <h2>4. Third parties</h2>
       <p>This site is hosted on Cloudflare Pages, which processes request logs and IP addresses in the normal course of serving web pages. Once sales open, payments are handled by Gumroad (see section 2). The download hosts for update checks and OCR language packs are not public yet; their exact domains will be listed here and on the <a href="/en/download.html">download page</a> before they go live. We use no third-party analytics, advertising or behavioural tracking scripts.</p>
@@ -114,7 +116,7 @@
       <a href="mailto:hello@payoncepdf.com">hello@payoncepdf.com</a>
     </div>
     <div class="legal">
-      <p><b>Privacy:</b> this site has no accounts, forms or mailing-list signup and does not harvest email addresses; when you email us for a trial or a release reminder, we see your address in that email and use it only to reply and send that reminder &mdash; no ads, no selling. File contents and filenames are never uploaded. There are only three enumerable network requests at runtime: one-time activation, the update check you start, and OCR language packs you install. One-time activation sends the activation service a SHA-256 hash of your device fingerprint (irreversible, containing no file content or filenames) to verify the device allowance. See the <a href="/en/privacy.html">Privacy Policy</a> and <a href="/en/help.html">help page</a>.</p>
+      <p><b>Privacy:</b> this site has no accounts, forms or mailing-list signup and does not harvest email addresses; when you email us for a trial or a release reminder, we see your address in that email and use it only to reply and send that reminder &mdash; no ads, no selling. File contents and filenames are never uploaded. There are four enumerable network requests at runtime: a device check-in (silent at startup, at most once every 24 hours, and switchable off under Settings > Network activity), one-time activation, the update check you start, and OCR language packs you install. Check-in and activation send only a SHA-256 hash of your device fingerprint (irreversible, containing no file content or filenames). See the <a href="/en/privacy.html">Privacy Policy</a> and <a href="/en/help.html">help page</a>.</p>
       <p><b>Terms &amp; license:</b> one license covers up to 3 devices, 12 months of 1.x updates; 7-day full trial with no card, 7-day no-questions refund; 50% upgrade price for 2.x. See the <a href="/en/terms.html">Terms of Service</a>.</p>
       <p>© 2026 PayOnce PDF. Pricing and features per this site.</p>
     </div>
