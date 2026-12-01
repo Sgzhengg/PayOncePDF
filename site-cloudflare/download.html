@@ -53,12 +53,12 @@
     <h1>先试用，再决定</h1>
     <p>把 PDF 的事留在本机——不上传、不订阅、不转格式。7 天完整功能，到期不自动扣费。</p>
     <div class="btns" style="justify-content:center;margin-top:24px">
-      <a class="btn primary" href="https://dl.payoncepdf.com/v1.0.1/PayOnce-PDF-Setup-1.0.1.exe" rel="noopener">下载 Windows 安装包 · 18.48 MiB →</a>
+      <a class="btn primary" href="https://dl.payoncepdf.com/v1.0.2/PayOnce-PDF-Setup-1.0.2.exe" rel="noopener">下载 Windows 安装包 · 19.13 MiB →</a>
       <a class="btn ghost" href="/mac.html">Mac 版下载（双渠道）→</a>
       <a class="btn ghost" href="/pricing.html">查看买断价格</a>
     </div>
     <p style="font-size:12px;color:#6b7488;margin:14px 0 0;line-height:1.9">Windows 10/11 (x64) · 装完即自动进入 7 天全功能试用，不需要账号、绑卡或激活码。<br>
-      当前安装包<b style="color:var(--txt)">未做代码签名</b>，Windows 可能提示「未知发布者」：点「更多信息 → 仍要运行」即可。下载后建议先用<a href="#pkg-sha256" style="color:var(--pri)">页内校验器</a>核对 SHA-256，也可直接取<a href="https://dl.payoncepdf.com/v1.0.1/SHA256SUMS.txt" style="color:var(--pri)">官方校验清单</a>。Mac 版走 Gumroad .dmg 直发与 Mac App Store 双渠道，正在签名与提审准备中，详见<a href="/mac.html" style="color:var(--pri)">Mac 版下载页</a>。</p>
+      当前安装包<b style="color:var(--txt)">未做代码签名</b>，Windows 可能提示「未知发布者」：点「更多信息 → 仍要运行」即可。下载后建议先用<a href="#pkg-sha256" style="color:var(--pri)">页内校验器</a>核对 SHA-256，也可直接取<a href="https://dl.payoncepdf.com/v1.0.2/SHA256SUMS.txt" style="color:var(--pri)">官方校验清单</a>。Mac 版走 Gumroad .dmg 直发与 Mac App Store 双渠道，正在签名与提审准备中，详见<a href="/mac.html" style="color:var(--pri)">Mac 版下载页</a>。</p>
     <button type="button" class="btn ghost" data-getbuild-open data-widget="get-build">下载遇到问题？改用邮件获取 →</button>
     <div class="getbuild" id="get-build" data-email="hello@payoncepdf.com" data-mail="收件人：hello@payoncepdf.com\n主题：下载 PayOnce PDF 安装包遇到问题\n\n你好，我在下载 PayOnce PDF 安装包时遇到问题。\n平台：Windows 10 / 11（保留需要的一项）\n现象：下载中断 / 被杀软拦截 / 打不开（保留一项）\n是否需要 Mac 版（.dmg / Mac App Store）上线通知：">
       <div class="getbuild-panel" hidden>
@@ -75,11 +75,27 @@
   </div>
 </div>
 
+<section id="whats-new">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow">v1.0.2 · 2026-12-01 发布</span>
+      <h2>这一版更新了什么</h2>
+      <p>下面是本次深度优化后真正打进安装包的改动，不是路线图。</p>
+    </div>
+    <div class="bento">
+      <div class="card big"><div class="ic">改</div><h3>扫描件上直接改字</h3><p>没有文字层的扫描件也能框选识别、就地覆盖重写；中文直接写不乱码，不转 Word、不动其它内容。</p><span class="tag">F10 · 新增</span></div>
+      <div class="card big"><div class="ic">宽</div><h3>改字不跑版</h3><p>替换文字比原文宽时自动缩字号撑住原行宽；会不会盖住右侧内容，改之前就提示。</p><span class="tag">行内自适应微调</span></div>
+      <div class="card big"><div class="ic">快</div><h3>实测性能写进基准</h3><p>打开 100 页 0.8ms、全文替换 79ms、单处改字 8ms；基准脚本随仓库开源，可自行复现。</p><span class="tag">perf_bench</span></div>
+      <div class="card big"><div class="ic">细</div><h3>界面与 Mac 渠道</h3><p>参数分组折叠并记忆、文件列表右键菜单、最近文件；客户端识别 direct / store 渠道，Mac 双渠道骨架就绪。</p><span class="tag">UI / macOS</span></div>
+    </div>
+  </div>
+</section>
+
 <section>
   <div class="wrap">
     <div class="sec-head"><h2>三步开始</h2><p>安装即自动进入 7 天试用，无需账号、无需绑卡；到期再决定要不要买断。</p></div>
     <div class="steps">
-      <div class="step-card"><div class="num">1</div><h3>下载安装包</h3><p>点上方「下载 Windows 安装包」直接下载（18.48 MiB）。当前包未做代码签名，Windows 会提示未知发布者，点「更多信息 → 仍要运行」；装完即自动进入 7 天全功能试用，不需要注册、绑卡或输入激活码。</p></div>
+      <div class="step-card"><div class="num">1</div><h3>下载安装包</h3><p>点上方「下载 Windows 安装包」直接下载（19.13 MiB）。当前包未做代码签名，Windows 会提示未知发布者，点「更多信息 → 仍要运行」；装完即自动进入 7 天全功能试用，不需要注册、绑卡或输入激活码。</p></div>
       <div class="step-card"><div class="num">2</div><h3>安装并核对</h3><p>Windows 10/11 (x64) 原生安装包，本地引擎与应用一起安装，不依赖云端服务。装完可用页内校验器核对 SHA-256；更新包有签名校验，失败保留旧版本可回滚。Mac 版分 .dmg 直发与 Mac App Store 两条渠道（<a href="/mac.html" style="color:var(--pri)">Mac 版下载页</a>），正在签名与提审准备中，上线后同步公布哈希。</p></div>
       <div class="step-card"><div class="num">3</div><h3>到期再决定</h3><p>全部 16 个工具在试用期内完整可用，文件与文件名只在本机处理，断网照常工作。到期时软件内会弹出缴费窗口，点击缴费在<a href="/pricing.html" style="color:var(--pri);border-bottom:1px dashed rgba(94,234,212,.5)">价格页</a>一次买断，输入激活码即可永久使用；已购买并激活过的用户自动转入买断模式，不再弹窗。文件不会被删除或改写。</p></div>
     </div>
@@ -108,10 +124,10 @@
   <div class="wrap">
     <div class="sec-head"><h2>安装包校验值（SHA-256）</h2><p>拿到安装包后先核对哈希，确认文件完整、未被篡改。</p></div>
     <div class="doc">
-      <p><b>当前状态：</b>Windows 安装包已可从直链下载（<code>dl.payoncepdf.com/v1.0.1/</code>），但<b>仍未完成代码签名</b>：Windows 首次运行会提示未知发布者，属预期现象。校验清单另提供 <code>SHA256SUMS.txt</code>，可与手上的文件逐一比对。Mac 版尚未发布安装包，因此暂无对应哈希；渠道状态见<a href="/mac.html" style="color:var(--pri)">Mac 版下载页</a>。</p>
+      <p><b>当前状态：</b>Windows 安装包已可从直链下载（<code>dl.payoncepdf.com/v1.0.2/</code>），但<b>仍未完成代码签名</b>：Windows 首次运行会提示未知发布者，属预期现象。校验清单另提供 <code>SHA256SUMS.txt</code>，可与手上的文件逐一比对。Mac 版尚未发布安装包，因此暂无对应哈希；渠道状态见<a href="/mac.html" style="color:var(--pri)">Mac 版下载页</a>。</p>
       <div class="qa">
-        <h3>PayOnce-PDF-Setup-1.0.0.exe · Windows 10/11 (x64)</h3>
-        <p>版本 1.0.1 · 19,375,119 B / 18.48 MiB · SHA-256：<code id="pkg-sha256" data-hash="39121646c9ebc791ecaf6019705d3d75cc7c1ab484303ec896c4f24df3e67147">39121646c9ebc791ecaf6019705d3d75cc7c1ab484303ec896c4f24df3e67147</code></p>
+        <h3>PayOnce-PDF-Setup-1.0.2.exe · Windows 10/11 (x64)</h3>
+        <p>版本 1.0.2 · 20,055,059 B / 19.13 MiB · SHA-256：<code id="pkg-sha256" data-hash="9d4a4fb6f0b12a507b2d02fb3d0c487ba1bd5fd2c3445c0749bf63c51a5683b9">9d4a4fb6f0b12a507b2d02fb3d0c487ba1bd5fd2c3445c0749bf63c51a5683b9</code></p>
       </div>
       <div class="qa">
         <h3>在本机核对（文件不上传）</h3>
@@ -121,7 +137,7 @@
       </div>
       <div class="qa">
         <h3>也可以用命令行核对</h3>
-        <p>Windows：<code>certutil -hashfile PayOnce-PDF-Setup-1.0.0.exe SHA256</code>；macOS / Linux：<code>shasum -a 256 &lt;文件&gt;</code>。</p>
+        <p>Windows：<code>certutil -hashfile PayOnce-PDF-Setup-1.0.2.exe SHA256</code>；macOS / Linux：<code>shasum -a 256 &lt;文件&gt;</code>。</p>
       </div>
     </div>
   </div>
@@ -144,7 +160,7 @@
     <h2>准备好在本机处理 PDF 了吗</h2>
     <p>装完即开始 7 天试用，到期再决定要不要一次买断。</p>
     <div class="btns">
-      <a class="btn primary" href="https://dl.payoncepdf.com/v1.0.1/PayOnce-PDF-Setup-1.0.1.exe" rel="noopener">下载 Windows 安装包 · 18.48 MiB</a>
+      <a class="btn primary" href="https://dl.payoncepdf.com/v1.0.2/PayOnce-PDF-Setup-1.0.2.exe" rel="noopener">下载 Windows 安装包 · 19.13 MiB</a>
       <a class="btn ghost" href="/pricing.html">查看买断价格</a>
     </div>
     <p style="font-size:12px;color:#6b7488;margin:18px auto 0">安装后一律自动进入 7 天试用，到期不会自动扣费。当前包未签名，Windows 可能提示未知发布者；Mac 版双渠道正在准备中，见<a href="/mac.html" style="color:var(--pri)">Mac 版下载页</a>。</p>

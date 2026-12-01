@@ -82,3 +82,16 @@ test('provision 脚本按依赖闭包复制，而不是全量拷贝同目录 DLL
   assert.doesNotMatch(src, /names = fs\.readdirSync\(dir\)\.filter\(\(n\) => n\.toLowerCase\(\)\.endsWith\('\.dll'\)\);\s*\n\s*\} catch \{ return \[\]; \}\s*\n\s*const copied = \[\];\s*\n\s*for \(const n of names\) \{/,
     '不得退回「同目录 DLL 全量拷贝」的旧实现');
 });
+
+test('多 bin 包必须显式声明 default-run，否则 tauri build 找不到主程序', () => {
+  // 2026-12-01 发版实测：#163 新增 src/bin/perf_bench.rs 后，package 里同时有
+  // main.rs（payoncepdf）与 perf_bench 两个 bin，`npm run tauri build` 直接失败：
+  // "failed to find main binary, make sure you have a `package > default-run`"。
+  // 这条断言守住发版链路，避免「代码全绿但出不了包」再次发生。
+  const cargo = fs.readFileSync(path.join(ROOT, 'src-tauri', 'Cargo.toml'), 'utf8');
+  assert.match(cargo, /default-run\s*=\s*"payoncepdf"/,
+    'Cargo.toml 必须指定 default-run = "payoncepdf"');
+  assert.ok(fs.existsSync(path.join(ROOT, 'src-tauri', 'src', 'main.rs')), '主程序 main.rs 必须存在');
+  assert.ok(fs.existsSync(path.join(ROOT, 'src-tauri', 'src', 'bin', 'perf_bench.rs')),
+    '性能基准 bin 存在时尤其需要 default-run');
+});

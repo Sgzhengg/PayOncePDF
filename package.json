@@ -1,7 +1,7 @@
 {
   "name": "payoncepdf",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "PayOnce PDF - a local PDF toolbox. No subscription, no account, no upload.",
   "type": "module",
   "scripts": {
@@ -14,6 +14,8 @@
     "site:check": "node scripts/deploy-cloudflare-site.mjs --check",
     "site:deploy": "node scripts/deploy-cloudflare-site.mjs --deploy",
     "site:verify": "node scripts/verify-cloudflare-site.mjs",
+  "release:check": "node scripts/release-windows.mjs",
+  "release:publish": "node scripts/release-windows.mjs --publish",
     "tauri": "tauri"
   },
   "dependencies": {

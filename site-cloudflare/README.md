@@ -113,7 +113,7 @@ npx wrangler pages deploy . --project-name payoncepdf --branch main
 |---|---|---|
 | **Gumroad 购买按钮**（pricing 页双卡主按钮，中/英两版） | 金色按钮「在 Gumroad 购买 →」，`href="#gumroad-pending"` + `aria-disabled="true"`，点击跳到同页说明框，**不是**假结账链接 | 商品创建后，把 `href="#gumroad-pending"` 替换为真实 Gumroad 商品 URL（如 `https://你.gumroad.com/l/payoncepdf`），并移除 `aria-disabled` 与说明框 |
 | **客户端缴费地址**（试用到期弹窗 / 授权面板的「点击缴费」） | `src/lib/commerce.ts` 的 `PAYMENT_URL = "https://payoncepdf.com/pricing"`，指向价格页，不伪造 Gumroad 直链 | 商品就绪后改为真实 Gumroad 结账直链；官网购买按钮同步替换 |
-| 下载入口（download 页） | **已完成（2026-11-25）**：主按钮直连 `https://dl.payoncepdf.com/v1.0.0/PayOnce-PDF-Setup-1.0.0.exe`（R2 + 自定义域），旁附 `SHA256SUMS.txt`；`<button data-getbuild-open>` 降级为「下载遇到问题」兜底面板（复制邮箱 / 复制整封邮件 / 可选打开本机邮件程序），不会静默失败 | 拿到 Authenticode 证书后重签并换版本目录；Mac 版产物就绪后改由 `/mac.html` 提供直链与哈希 |
+| 下载入口（download 页） | **已完成（2026-11-25）**：主按钮直连 `https://dl.payoncepdf.com/v1.0.2/PayOnce-PDF-Setup-1.0.2.exe`（R2 + 自定义域），旁附 `SHA256SUMS.txt`；`<button data-getbuild-open>` 降级为「下载遇到问题」兜底面板（复制邮箱 / 复制整封邮件 / 可选打开本机邮件程序），不会静默失败 | 拿到 Authenticode 证书后重签并换版本目录；Mac 版产物就绪后改由 `/mac.html` 提供直链与哈希 |
 | **Mac 版 `.dmg` 直链**（`mac.html` / `en/mac.html`） | **刻意留空**：未做 Developer ID 签名与公证，页面用状态说明框 + mailto 订阅代替下载按钮，不放假直链 | 完成签名/公证/staple 后，把两个状态框替换为真实 `.dmg` 直链、版本号与 SHA-256，并同步 `SHA256SUMS.txt` |
 | **Mac App Store 链接**（`mac.html` / `en/mac.html`） | **刻意留空**：尚未提交审核、无商品页 | 上架后把状态框与 CTA 替换为真实 App Store 商品 URL，并移除「准备中」字样 |
 | **Mac 双渠道状态文案**（全站 topbar / 下载页 / 价格页 / 帮助页） | 统一口径「签名与提审准备中」 | 任一渠道上线后同步更新中英 14 页，避免页面互相矛盾 |
@@ -158,4 +158,4 @@ python ../scripts/serve-cloudflare-site.py 8899
 
 > ⚠️ 若浏览器出现 `Error response / Error code: 404 / Message: File not found. / Error code explanation: 404 - Nothing matches the given URI.`，这是 Python `http.server` 的默认 404 页，说明你用普通静态服务器访问了干净路径 `/download`（或点击了旧版页面里的干净链接）。**回到 `http://127.0.0.1:8899/` 根路径刷新后再点导航**，或改用 `python ../scripts/serve-cloudflare-site.py`。HTML 修改会被静态服务器实时读取，无需重启。
 
-**内容诚实降级**（与项目已拍板事实一致）：高保真 Word/Excel 互转 → 文字层导出（CONTRACT.md 禁止宣称）；无损压缩 → 压缩且文字层保留；1.x 全版本更新 → 12 个月 1.x；签章 → AcroForm 文本域签名（复选框/图章不支持）；下载试用 → 邮件申请占位；Gumroad → 明确占位不伪造结账页。原则：不编造功能、不伪造链接。
+**内容诚实降级**（与项目已拍板事实一致）：高保真 Word/Excel 互转 → 文字层导出（CONTRACT.md 禁止宣称）；无损压缩 → 压缩且文字层保留；1.x 全版本更新 → 12 个月 1.x；签章 → AcroForm 文本域签名（复选框/图章不支持）；下载试用 → R2 直链 + 页内 SHA-256 校验；Gumroad → 明确占位不伪造结账页。原则：不编造功能、不伪造链接。

@@ -1,10 +1,15 @@
 [package]
 name = "payoncepdf"
-version = "1.0.1"
+version = "1.0.2"
 description = "PayOnce PDF - local PDF toolbox, no subscription / no account / no upload"
 authors = ["PayOnce PDF"]
 edition = "2021"
 rust-version = "1.77.2"
+# #163 新增 src/bin/perf_bench.rs 后，一个 package 里同时存在 main.rs 与 perf_bench 两个 bin。
+# 不指定 default-run 时 Cargo / Tauri CLI 无法确定要打包哪个二进制，release 构建会直接失败：
+#   "failed to find main binary, make sure you have a `package > default-run` in the Cargo.toml file"
+# 明确指定桌面主程序，perf_bench 仍可用 `cargo run --release --bin perf_bench` 单独跑。
+default-run = "payoncepdf"
 
 [lib]
 name = "payoncepdf_lib"

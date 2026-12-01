@@ -2182,5 +2182,60 @@ README.md；测试设备已解绑还原，生产库无虚假绑定数据。
 
 ### 仍待完成（外部依赖，非本轮开发）
 
-- **客户端发版**：构建新 Windows 安装包、上传 R2 `v<新版本>/`、同步 `SHA256SUMS.txt` / `.sig`、改官网下载页直链与哈希、部署；更新端点 `/api/update/...` 仍为占位（自更新链路未接通）。
 - Mac 双渠道的 Apple 账号 / 证书 / 公证 / MAS 提审与真机验证；Gumroad 商品与生产 minisign 密钥。
+- EV/Authenticode 代码签名（1.0.2 仍是未签名包，官网已如实披露）；应用内自更新端点 `/api/update/...` 仍为占位。
+- 真机双平台端到端（最简 9 项清单见 `docs/real-device-test-plan.md` §11）。
+
+> 客户端发版已在同日补齐，见下节 §54。
+
+## 54. 1.0.2 真实发版（2026-12-01）
+
+用户反馈「做完深度优化后没看到产品变化，是不是没发版和发布」。核查确认：此前 6 个提交全是**源码 / 测试 / 文档**，没有 tag、没有 release bundle、没有上传 R2，官网下载页仍指向 2026-11-25 的 1.0.1 旧包。本轮按 `DEPLOYMENT.md`「下载托管」流程补齐完整发版链路。
+
+### 根因：新增 perf_bench bin 让出包失败
+
+首次 `npm run tauri build` 直接报错：
+
+```
+failed to find main binary, make sure you have a `package > default-run` in the Cargo.toml file
+```
+
+真因是 #163 新增 `src-tauri/src/bin/perf_bench.rs` 后，一个 package 里同时存在 `main.rs`（`payoncepdf`）与 `perf_bench` 两个 bin，Cargo / Tauri CLI 无法确定要打包哪个二进制。**修复**：`src-tauri/Cargo.toml` 的 `[package]` 增加 `default-run = "payoncepdf"`；`tests/bundle-deps.test.mjs` 新增契约断言（多 bin 包必须显式声明 default-run），防止「代码全绿但出不了包」再次发生。
+
+### 版本与产物
+
+- 版本统一 bump 到 **1.0.2**：`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`、`package.json`、`package-lock.json`（后者此前还停留在 1.0.0，一并修正）。
+- 构建前置：带 `TAURI_SIGNING_PRIVATE_KEY` / `_PASSWORD`（开发 minisign 密钥）跑 `npm run tauri build`；Vite 构建通过，Rust release 编译 2m15s，产出 NSIS 19.13 MiB 与 MSI 25.18 MiB，并自动生成 2 个更新签名 `.sig`。
+- `node scripts/rename-bundles.mjs --require --windows-only` 统一命名 4 个产物；`python scripts/verify-public-key.py` 公钥信任根 5 项全过。
+- 发行包：`PayOnce-PDF-Setup-1.0.2.exe`，**20,055,059 B / 19.13 MiB**，SHA-256 `9d4a4fb6f0b12a507b2d02fb3d0c487ba1bd5fd2c3445c0749bf63c51a5683b9`。
+
+### 发版链路固化（新增，避免下次再漏）
+
+`scripts/release-windows.mjs` + `npm run release:check` / `release:publish`：
+
+- 默认只读：校验 bundle 产物（`.exe` + `.sig`）存在，计算 SHA-256 / 体积，从官网解析上一版值，输出 JSON 替换摘要；不上传、不写文件。
+- `--publish`：生成 `SHA256SUMS.txt`，用 `wrangler r2 object put --remote` 上传包 / 校验清单 / 签名到 `payoncepdf-dl/v1.0.2/`，`.exe` 显式带 `Content-Disposition: attachment`。
+- **Windows 踩坑**：`npx.cmd` 经 cmd 转发时，含空格的参数值会被拆成多个参数，`"attachment; filename=..."` 与 `"text/plain; charset=utf-8"` 都让 Wrangler 报 `Unknown argument`。改用无空白参数值（`attachment` / `text/plain`），并加断言禁止空白参数值。
+- `DEPLOYMENT.md` 发版流程第 2 步改为调用该脚本。
+
+### 官网同步（中英）
+
+- 下载页：主按钮与底部 CTA 直链切到 `v1.0.2/`，体积 19.13 MiB、字节数 20,055,059 B、`data-hash` 与官方校验清单 URL 全部同步；命令行示例与校验区标题里残留的 `1.0.0.exe` 一并修正。
+- 新增中英 **「v1.0.2 这一版更新了什么」** 四卡：扫描件就地改字、行内自适应微调、实测性能（0.8ms / 79ms / 8ms）、UI 折叠与 Mac 渠道识别；首页 hero 加一行版本提示，用户打开官网就能看到版本变化。
+- 英文下载页 step 1 旧文案（仍写「邮件申请，等安装包发布」）修正为真实直链 + 未签名提示。
+- `README.md` 只改「当前有效安装包 / 诚实边界」两行，1.0.1 体积精简与 1.0.0 历史段落原样保留；`DEPLOYMENT.md` 只改「当前版本目录」表格与决策表第 4 项。
+- 契约同步：`tests/site-contract.test.mjs`、`scripts/verify-cloudflare-site.mjs` 的直链 / 校验清单 / 哈希常量改为 1.0.2，门禁继续强制「README 哈希 = 页面哈希 = 唯一安装包直链」。
+
+### 回归与线上验证
+
+| 项 | 结果 |
+| --- | --- |
+| cargo test --lib | **116/116** |
+| npm run typecheck / npm run build（Vite） | 通过 |
+| npm test | **99/99**（新增 default-run 契约） |
+| `node scripts/verify-cloudflare-site.mjs`（本地） | **15/15 PASS**，README/页面哈希一致（9d4a4fb6…）、直链唯一指向 1.0.2 |
+| R2 三对象 | `v1.0.2/` 下 exe / SHA256SUMS.txt / .sig 均 HTTP 200；exe 20,055,059 B，HEAD 带 `Content-Type: application/octet-stream` + `Content-Disposition: attachment`；`v1.0.1/` 保留可回滚 |
+| `npm run site:deploy` | 成功（`855393a1.payoncepdf.pages.dev`） |
+| 线上 `site:verify https://payoncepdf.com` | **全 PASS**：25 条路径、sitemap 收录 mac/en/mac、ops 401、health ok、CSP/HSTS HIT |
+| 线上内容抽查 | `/download` 命中 v1.0.2 直链 / 19.13 MiB / `data-hash=9d4a…`；首页命中 v1.0.2 版本提示 |
+| 端到端下载验签 | 从 `dl.payoncepdf.com` 完整下载 20,055,059 B 安装包，本机算得 SHA-256 `9d4a4fb6…a5683b9`，与官网 `data-hash` / `SHA256SUMS.txt` **完全一致（MATCH）** |

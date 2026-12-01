@@ -90,4 +90,4 @@ tauri build --config tauri.store.conf.json   # 无 updater、MAS entitlements
 2. **隐私问卷**：不收集任何数据（设备报到 checkin 仅 direct 版走，store 版应编译期关闭或明确申报）。⚠️ store 版应禁用 checkin 上报（App Store 审核对无申报的网络上报敏感）。
 3. **演示账号**：无需登录，审核备注说明「离线应用，无账号系统」。
 4. **OCR 语言包**：说明内置中英文，无需联网下载。
-5. **版本号同步**：MAS 版与 direct 版版本号保持一致（1.0.1 起）。
+5. **版本号同步**：MAS 版与 direct 版版本号保持一致（1.0.2 起）。
